@@ -7,12 +7,20 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>EZmcp-Server</AssemblyName>
+    <ApplicationIcon>..\..\assets\mcp.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\..\assets\icon-256-ocean.png" Link="Assets\icon-ocean.png" />
+    <AvaloniaResource Include="..\..\assets\icon-256-violet.png" Link="Assets\icon-violet.png" />
+    <AvaloniaResource Include="..\..\assets\icon-256-emerald.png" Link="Assets\icon-emerald.png" />
+    <AvaloniaResource Include="..\..\assets\icon-256-sunset.png" Link="Assets\icon-sunset.png" />
   </ItemGroup>
 
   <ItemGroup>

@@ -26,7 +26,7 @@ public static class L
     public static void Set(Lang l, bool persist = true)
     {
         Current = l;
-        if (persist) Settings.Save(l);
+        if (persist) { Settings.SavedLang = l; Settings.Save(); }
         Changed?.Invoke();
     }
 
@@ -73,7 +73,7 @@ public static class L
         ["btn.build"] = ("開始建置", "Build"),
         ["btn.apply"] = ("套用優化", "Apply"),
         ["btn.refresh"] = ("重新偵測", "Refresh"),
-        ["tag.unverified"] = ("⚠ 套件名稱未驗證", "⚠ package name unverified"),
+        ["tag.unverified"] = ("[!] 套件名稱未驗證", "[!] package name unverified"),
         ["tag.verified"] = ("✓ 已驗證", "✓ verified"),
         ["client.desktop"] = ("Claude Desktop", "Claude Desktop"),
         ["client.cursor"] = ("Cursor", "Cursor"),
@@ -145,6 +145,81 @@ public static class L
         ["btn.autopick"] = ("改回自動", "Use auto"),
         ["btn.pull"] = ("下載選取的模型", "Pull selected"),
 
+        ["nav.build"] = ("建置", "Build"),
+        ["nav.tools"] = ("工具", "Tools"),
+        ["nav.look"] = ("外觀", "Appearance"),
+        ["nav.theme"] = ("主題色", "Theme"),
+        ["nav.motion"] = ("動態效果", "Animations"),
+        ["sec.target"] = ("① 目標", "① Target"),
+        ["sec.method"] = ("② 安裝方式", "② Install method"),
+        ["sec.servers"] = ("③ 伺服器", "③ Servers"),
+        ["sec.run"] = ("④ 執行", "④ Run"),
+        ["nav.settings"] = ("設定", "Settings"),
+        ["menu.theme"] = ("主題", "Theme"),
+        ["menu.language"] = ("語言", "Language"),
+        ["sec.theme"] = ("主題色", "Accent theme"),
+        ["sec.motion"] = ("動態效果", "Animations"),
+        ["sec.lang"] = ("介面語言", "Interface language"),
+        ["theme.desc"] = ("選擇介面的主題色，GUI 與 CLI 共用同一個設定。", "Pick the accent colours; the GUI and the CLI share this setting."),
+        ["lang.desc"] = ("切換 GUI 與 CLI 的顯示語言，選擇會被記住。", "Switch the display language of the GUI and the CLI; your choice is remembered."),
+        ["help.lang"] = ("套用到整個介面與命令列的文字（中文 / English），並存入 ~/.ezmcp/settings.json。",
+                         "Applies to every label in the GUI and CLI (中文 / English) and is saved to ~/.ezmcp/settings.json."),
+        ["help.motion2"] = ("關閉後背景漸層不再流動、頁面切換不再有淡入淡出，較省電也較不分心。",
+                            "When off, the background gradient stops flowing and pages switch without fading; lighter on power and distraction."),
+        ["sec.actions"] = ("操作", "Actions"),
+        ["sec.env"] = ("環境", "Environment"),
+        ["sec.models"] = ("模型清單", "Model list"),
+        ["sec.current"] = ("目前設定", "Current setting"),
+        ["sec.tuning"] = ("建議參數", "Recommended parameters"),
+        ["sec.report"] = ("偵測結果", "Report"),
+
+        ["help.quick"] = ("一鍵流程：偵測環境 → 挑選推薦且已驗證的伺服器 → 備份並寫入設定檔。想自己挑選請用「詳細建置」。",
+                          "One-click flow: detect → pick the recommended, verified servers → back up and write the config. Use Detailed Build to choose yourself."),
+        ["help.target"] = ("決定把 MCP 設定寫到哪個用戶端。寫入前會自動備份原檔（.bak-時間），並保留其他設定。",
+                           "Which MCP client gets the config. The old file is backed up first (.bak-timestamp) and other settings are kept."),
+        ["help.client"] = ("Claude Desktop、Cursor、目前資料夾的 .mcp.json，或自訂路徑。",
+                           "Claude Desktop, Cursor, a .mcp.json in the current folder, or a custom path."),
+        ["help.path"] = ("只有選「自訂路徑」時需要，請填完整的 JSON 檔案路徑。", "Only for “Custom path”: the full path of the JSON file."),
+        ["help.method"] = ("伺服器的執行方式。自動＝選你電腦上找得到的第一種：npx(Node)、uvx(uv/Python)、pip、docker。pip 與 docker 會先預先安裝。",
+                           "How the server runs. Auto = the first one found on your PATH: npx (Node), uvx (uv/Python), pip, docker. pip and docker are pre-installed first."),
+        ["help.dry"] = ("只顯示將寫入的內容，不修改任何檔案、也不安裝任何東西。第一次使用建議先勾選。",
+                        "Shows what would be written; changes no file and installs nothing. Recommended for the first run."),
+        ["help.servers"] = ("勾選要寫入的伺服器。[!] 表示套件名稱尚未驗證，npx 會下載並執行該套件，請先確認來源。",
+                            "Tick the servers to write. [!] means the package name is unverified; npx downloads and runs it, so check the source first."),
+        ["help.run"] = ("依序：檢查執行環境 → 預先安裝（pip/docker）→ 備份並寫入設定檔。完成後需重新啟動 MCP 用戶端。",
+                        "In order: check runtimes → pre-install (pip/docker) → back up and write the config. Restart your MCP client afterwards."),
+        ["help.log"] = ("建置過程與結果會顯示在這裡。", "Progress and results appear here."),
+        ["help.env"] = ("偵測到的本機工具。mtplx / oMLX 屬 Apple Silicon (MLX) 工具，在 Windows 上不可用。",
+                        "Tools found on this machine. mtplx / oMLX are Apple Silicon (MLX) tools and unavailable on Windows."),
+        ["help.models"] = ("每個模型的估計大小與你的顯卡是否放得下。★ 為目前使用中的模型。",
+                           "Estimated size of each model and whether your GPU can hold it. ★ marks the model in use."),
+        ["help.budget"] = ("模型權重加約 20% 快取必須放得進此記憶體。NVIDIA 取 VRAM×0.9；Apple 取統一記憶體×0.6；僅 CPU 取 RAM×0.4（上限 8 GB）。",
+                           "Weights plus ~20% cache must fit this memory. NVIDIA: VRAM×0.9; Apple: unified×0.6; CPU-only: RAM×0.4 (max 8 GB)."),
+        ["help.default"] = ("手動指定的預設模型存於 ~/.ezmcp/models.json；未指定時依顯卡自動挑選。",
+                            "A manual default is stored in ~/.ezmcp/models.json; otherwise the model is picked from your GPU."),
+        ["help.pull"] = ("才會真的用 ollama 下載選取的模型（可能數 GB）。其他按鈕都不會下載。",
+                         "This is the only button that really downloads (via ollama, possibly several GB). Nothing else downloads."),
+        ["help.opt"] = ("這些是 ollama 的環境變數。Windows 會寫入使用者環境變數；其他系統只顯示 export 指令。套用後需重啟 ollama。",
+                        "These are ollama environment variables. On Windows they are saved as user variables; elsewhere only export lines are shown. Restart ollama afterwards."),
+        ["help.theme"] = ("主題色，GUI 與 CLI 共用。", "Accent theme, shared by the GUI and the CLI."),
+        ["help.motion"] = ("開關動態效果：漸層流動與頁面轉場。", "Toggles animations: flowing gradient and page transitions."),
+        ["help.detect"] = ("重新掃描本機工具、顯卡與 ollama 服務狀態（不會執行任何模型）。",
+                           "Rescans tools, GPU and the ollama service (never runs a model)."),
+        ["help.hover"] = ("滑鼠移到 (?) 可看說明", "Hover over (?) for help"),
+
+        ["tui.hint.menu"] = ("↑↓ 移動　Enter 確認", "↑↓ move   Enter select"),
+        ["tui.hint.multi"] = ("↑↓ 移動　空白鍵 勾選　Enter 確認", "↑↓ move   Space toggle   Enter confirm"),
+        ["tui.servers"] = ("選擇伺服器", "Choose servers"),
+        ["tui.method"] = ("安裝方式", "Install method"),
+        ["tui.dry"] = ("僅預覽，不寫入？", "Dry run (write nothing)?"),
+        ["tui.confirm"] = ("確定執行？", "Proceed?"),
+        ["tui.plan"] = ("建置計畫", "Build plan"),
+        ["tui.pause"] = ("按任意鍵返回選單…", "Press any key to go back…"),
+        ["tui.notty"] = ("目前不是互動式終端機，請改用子指令（ezmcp help）。", "Not an interactive terminal; use a sub-command (ezmcp help)."),
+        ["tui.theme"] = ("選擇主題色", "Choose a theme"),
+        ["theme.set"] = ("主題已設為 {0}", "Theme set to {0}"),
+        ["theme.unknown"] = ("未知主題：{0}（可用：{1}）", "Unknown theme: {0} (available: {1})"),
+
         ["cli.unknowncmd"] = ("未知指令：{0}", "Unknown command: {0}"),
         ["cli.badclient"] = ("未知的用戶端：{0}（可用：desktop, cursor, project, 或 --path）", "Unknown client: {0} (use desktop, cursor, project, or --path)"),
         ["cli.lang.set"] = ("語言已設為 {0}", "Language set to {0}"),
@@ -170,6 +245,8 @@ public static class L
   installed           顯示設定檔內已安裝的伺服器
   remove <id>         從設定檔移除伺服器
   lang zh|en          設定語言
+  theme [name]        顯示 / 設定主題色 (ocean violet emerald sunset)
+  dashboard           顯示終端機儀表板（不互動）
 
 選項:
   --client desktop|cursor|project   目標用戶端 (預設 desktop)
@@ -193,6 +270,8 @@ Usage: ezmcp [command] [options]
   installed           show servers already in the config
   remove <id>         remove a server from the config
   lang zh|en          set language
+  theme [name]        show / set the theme (ocean violet emerald sunset)
+  dashboard           print the terminal dashboard (non-interactive)
 
 Options:
   --client desktop|cursor|project   target client (default desktop)
@@ -202,32 +281,4 @@ Options:
   --yes                             skip confirmation
   --lang zh|en                      language for this run"),
     };
-}
-
-public static class Settings
-{
-    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ezmcp");
-    static string File_ => Path.Combine(Dir, "settings.json");
-
-    public static void Load()
-    {
-        try
-        {
-            if (!File.Exists(File_)) return;
-            using var doc = JsonDocument.Parse(File.ReadAllText(File_));
-            if (doc.RootElement.TryGetProperty("lang", out var p) && L.TryParse(p.GetString(), out var l))
-                L.Set(l, persist: false);
-        }
-        catch { /* ignore broken settings */ }
-    }
-
-    public static void Save(Lang l)
-    {
-        try
-        {
-            Directory.CreateDirectory(Dir);
-            File.WriteAllText(File_, JsonSerializer.Serialize(new { lang = l == Lang.Zh ? "zh" : "en" }));
-        }
-        catch { }
-    }
 }

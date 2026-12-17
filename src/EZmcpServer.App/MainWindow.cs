@@ -1,214 +1,419 @@
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using EZmcpServer.Core;
 
 namespace EZmcpServer.App;
 
-public enum PageKind { Quick, Image, Text, Custom, Models, Optimize, Detect }
+public enum PageKind { Quick, Image, Text, Custom, Models, Optimize, Detect, Theme, Language }
 
 public class MainWindow : Window
 {
-    readonly ContentControl _host = new();
-    readonly DockPanel _root = new();
-    PageKind _page = PageKind.Quick;
+    readonly TransitioningContentControl _host = new();
+    readonly Dictionary<PageKind, Button> _nav = new();
+    readonly DispatcherTimer _flow = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    LinearGradientBrush _bg = new();
+    double _angle;
+    public static PageKind InitialPage = PageKind.Quick;
+    PageKind _page = InitialPage;
     EnvInfo? _env;
 
     public MainWindow()
     {
-        Width = 1000; Height = 720; MinWidth = 760; MinHeight = 520;
-        Content = _root;
+        Width = 1140; Height = 780; MinWidth = 860; MinHeight = 560;
+        _flow.Tick += (_, _) => Flow();
         L.Changed += () => Dispatcher.UIThread.Post(Rebuild);
         Rebuild();
         _ = RefreshEnvAsync();
     }
 
-    async Task RefreshEnvAsync()
-    {
-        _env = await Detector.DetectAsync();
-        Dispatcher.UIThread.Post(() => Show(_page));
-    }
-
+    // ------------------------------------------------------------ shell
     void Rebuild()
     {
         Title = L.T("app.title");
-        _root.Children.Clear();
-        var menu = BuildMenu();
-        DockPanel.SetDock(menu, Dock.Top);
-        _root.Children.Add(menu);
-        _root.Children.Add(_host);
-        Show(_page);
+        Icon = new WindowIcon(AssetLoader.Open(new Uri($"avares://EZmcp-Server/Assets/icon-{Settings.Theme}.png")));   // icon follows the theme
+        MakeBackground();
+        _nav.Clear();
+
+        var shell = new Grid { ColumnDefinitions = new ColumnDefinitions("250,*") };
+        var side = BuildSidebar();
+        Grid.SetColumn(side, 0);
+        Grid.SetColumn(_host, 1);
+        shell.Children.Add(side);
+        shell.Children.Add(_host);
+        Content = shell;
+
+        if (Settings.Motion) _flow.Start(); else _flow.Stop();
+        Show(_page, animate: false);
     }
 
-    Menu BuildMenu()
+    /// <summary>Dark base with a theme-tinted band; the gradient axis slowly rotates (see Flow).</summary>
+    void MakeBackground()
     {
-        MenuItem Item(string header, PageKind k) { var m = new MenuItem { Header = header }; m.Click += (_, _) => Show(k); return m; }
-
-        var detail = new MenuItem { Header = L.T("menu.detail") };
-        detail.Items.Add(Item(L.T("menu.t2i"), PageKind.Image));
-        detail.Items.Add(Item(L.T("menu.text"), PageKind.Text));
-        detail.Items.Add(Item(L.T("menu.custom"), PageKind.Custom));
-
-        var lang = new MenuItem { Header = L.T("menu.lang") };
-        var zh = new MenuItem { Header = "中文" }; zh.Click += (_, _) => L.Set(Lang.Zh);
-        var en = new MenuItem { Header = "English" }; en.Click += (_, _) => L.Set(Lang.En);
-        lang.Items.Add(zh); lang.Items.Add(en);
-
-        var menu = new Menu();
-        menu.Items.Add(Item(L.T("menu.quick"), PageKind.Quick));
-        menu.Items.Add(detail);
-        menu.Items.Add(Item(L.T("menu.models"), PageKind.Models));
-        menu.Items.Add(Item(L.T("menu.optimize"), PageKind.Optimize));
-        menu.Items.Add(Item(L.T("menu.detect"), PageKind.Detect));
-        menu.Items.Add(lang);
-        return menu;
+        var th = Themes.Current;
+        var a = Color.Parse(th.A);
+        var tint = Color.FromArgb(255, (byte)(11 + (a.R - 11) * .16), (byte)(16 + (a.G - 16) * .16), (byte)(32 + (a.B - 32) * .22));
+        _bg = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops =
+            {
+                new GradientStop(Color.Parse("#0A0F1E"), 0),
+                new GradientStop(tint, 0.55),
+                new GradientStop(Color.Parse("#0A0F1E"), 1),
+            },
+        };
+        Background = _bg;
     }
 
-    void Show(PageKind k)
+    void Flow()
+    {
+        _angle += 0.012;
+        var (c, s) = (Math.Cos(_angle) * .5, Math.Sin(_angle) * .5);
+        _bg.StartPoint = new RelativePoint(.5 + c, .5 + s, RelativeUnit.Relative);
+        _bg.EndPoint = new RelativePoint(.5 - c, .5 - s, RelativeUnit.Relative);
+    }
+
+    async Task RefreshEnvAsync()
+    {
+        _env = await Detector.DetectAsync();
+        Dispatcher.UIThread.Post(() => Show(_page, animate: false));
+    }
+
+    void Show(PageKind k, bool animate = true)
     {
         _page = k;
+        foreach (var (kind, b) in _nav) b.Classes.Set("active", kind == k);
+        _host.PageTransition = animate && Settings.Motion ? new CrossFade(TimeSpan.FromMilliseconds(240)) : null;
         _host.Content = k switch
         {
-            PageKind.Quick => BuildPage(L.T("menu.quick"), L.T("quick.desc"), Catalog.QuickSet(), preselect: true, quick: true),
-            PageKind.Image => BuildPage(L.T("menu.t2i"), L.T("t2i.desc"), Catalog.ByType("image"), false, false),
-            PageKind.Text => BuildPage(L.T("menu.text"), L.T("text.desc"), Catalog.ByType("text"), false, false),
-            PageKind.Custom => BuildPage(L.T("menu.custom"), L.T("custom.desc"), Catalog.All(), false, false, allowPath: true),
+            PageKind.Quick => BuildBuild(L.T("menu.quick"), L.T("quick.desc"), "help.quick", Catalog.QuickSet(), quick: true),
+            PageKind.Image => BuildBuild(L.T("menu.t2i"), L.T("t2i.desc"), null, Catalog.ByType("image")),
+            PageKind.Text => BuildBuild(L.T("menu.text"), L.T("text.desc"), null, Catalog.ByType("text")),
+            PageKind.Custom => BuildBuild(L.T("menu.custom"), L.T("custom.desc"), null, Catalog.All(), allowPath: true),
             PageKind.Models => BuildModels(),
             PageKind.Optimize => BuildOptimize(),
+            PageKind.Theme => BuildTheme(),
+            PageKind.Language => BuildLanguage(),
             _ => BuildDetect(),
         };
     }
 
-    // ---------- shared bits ----------
-    static TextBlock Title_(string s) => new() { Text = s, FontSize = 22, FontWeight = FontWeight.SemiBold };
-    static TextBlock Desc(string s) => new() { Text = s, TextWrapping = TextWrapping.Wrap, Opacity = .75 };
-    static TextBox LogBox() => new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 160, FontFamily = new FontFamily("Consolas,Menlo,monospace") };
+    // ------------------------------------------------------------ sidebar
+    Control BuildSidebar()
+    {
+        Button Nav(string text, PageKind k, bool sub = false)
+        {
+            var b = new Button { Content = text };
+            b.Classes.Add("nav"); if (sub) b.Classes.Add("sub");
+            b.Click += (_, _) => Show(k);
+            _nav[k] = b;
+            return b;
+        }
+        TextBlock Group(string t) { var g = new TextBlock { Text = t.ToUpperInvariant() }; g.Classes.Add("group"); return g; }
+
+        var logo = new StackPanel { Margin = new Thickness(22, 24, 16, 8), Spacing = 2 };
+        var name = new TextBlock { Text = "EZmcp-Server", FontSize = 21, FontWeight = FontWeight.Bold };
+        name.Classes.Add("accent");
+        logo.Children.Add(name);
+        logo.Children.Add(new TextBlock { Text = "MCP · ollama · mtplx · oMLX", FontSize = 11, Opacity = .55 });
+
+        var nav = new StackPanel();
+        nav.Children.Add(Group(L.T("nav.build")));
+        nav.Children.Add(Nav(L.T("menu.quick"), PageKind.Quick));
+        nav.Children.Add(new TextBlock { Text = L.T("menu.detail"), Margin = new Thickness(22, 10, 0, 2), Opacity = .8, FontWeight = FontWeight.SemiBold });
+        nav.Children.Add(Nav(L.T("menu.t2i"), PageKind.Image, sub: true));
+        nav.Children.Add(Nav(L.T("menu.text"), PageKind.Text, sub: true));
+        nav.Children.Add(Nav(L.T("menu.custom"), PageKind.Custom, sub: true));
+        nav.Children.Add(Group(L.T("nav.tools")));
+        nav.Children.Add(Nav(L.T("menu.models"), PageKind.Models));
+        nav.Children.Add(Nav(L.T("menu.optimize"), PageKind.Optimize));
+        nav.Children.Add(Nav(L.T("menu.detect"), PageKind.Detect));
+        nav.Children.Add(Group(L.T("nav.settings")));
+        nav.Children.Add(Nav(L.T("menu.theme"), PageKind.Theme, sub: true));
+        nav.Children.Add(Nav(L.T("menu.language"), PageKind.Language, sub: true));
+        foreach (var (kind, b) in _nav) b.Classes.Set("active", kind == _page);
+
+        var dock = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(logo, Dock.Top);
+        dock.Children.Add(logo);
+        dock.Children.Add(new ScrollViewer { Content = nav });
+
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#40000000")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#22FFFFFF")),
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Child = dock,
+        };
+    }
+
+    // ------------------------------------------------------------ settings pages
+    Control BuildTheme()
+    {
+        var tiles = new WrapPanel();
+        foreach (var th in Themes.All)
+        {
+            var selected = th.Id == Settings.Theme;
+            var label = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Children =
+                {
+                    new TextBlock { Text = (selected ? "\u2713 " : "") + th.Name, FontWeight = FontWeight.Bold, FontSize = 16, Foreground = Brushes.White },
+                    new TextBlock { Text = $"{th.A}  {th.B}", FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#CCFFFFFF")) },
+                },
+            };
+            var face = new Border
+            {
+                Width = 200, Height = 96, CornerRadius = new CornerRadius(14), Padding = new Thickness(14),
+                BorderThickness = new Thickness(2), BorderBrush = selected ? Brushes.White : Brushes.Transparent,
+                Background = new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops = { new GradientStop(Color.Parse(th.A), 0), new GradientStop(Color.Parse(th.B), 1) },
+                },
+                Child = label,
+            };
+            var tile = new Button { Content = face, Padding = new Thickness(0), Margin = new Thickness(0, 0, 14, 14), Background = Brushes.Transparent };
+            var id = th.Id;
+            tile.Click += (_, _) => { Settings.Theme = id; Settings.Save(); App.ApplyTheme(Themes.Current); Rebuild(); };
+            tiles.Children.Add(tile);
+        }
+
+        var motion = new ToggleSwitch { IsChecked = Settings.Motion, OnContent = null, OffContent = null };
+        motion.IsCheckedChanged += (_, _) =>
+        {
+            Settings.Motion = motion.IsChecked == true; Settings.Save();
+            if (Settings.Motion) _flow.Start(); else _flow.Stop();
+        };
+
+        return Page(L.T("menu.theme"), L.T("theme.desc"), null,
+            Card(L.T("sec.theme"), "help.theme", tiles),
+            Card(L.T("sec.motion"), "help.motion", Row(L.T("sec.motion"), null, motion), Muted(L.T("help.motion2"))));
+    }
+
+    Control BuildLanguage()
+    {
+        var tiles = new WrapPanel();
+        void Tile(string name, string sub, Lang lang)
+        {
+            var on = L.Current == lang;
+            var b = new Button
+            {
+                Width = 200, Height = 76, Margin = new Thickness(0, 0, 14, 14),
+                HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(16, 10),
+                Content = new StackPanel
+                {
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        new TextBlock { Text = (on ? "\u2713 " : "") + name, FontSize = 17, FontWeight = FontWeight.Bold },
+                        new TextBlock { Text = sub, FontSize = 11, Opacity = .7 },
+                    },
+                },
+            };
+            if (on) b.Classes.Add("primary"); else b.Classes.Add("ghost");
+            b.Click += (_, _) => L.Set(lang);
+            tiles.Children.Add(b);
+        }
+        Tile("中文", "繁體中文", Lang.Zh);
+        Tile("English", "English (US)", Lang.En);
+
+        return Page(L.T("menu.language"), L.T("lang.desc"), null, Card(L.T("sec.lang"), "help.lang", tiles));
+    }
+
+    // ------------------------------------------------------------ building blocks
+    /// <summary>The "(?)" bubble: hover shows a wrapped explanation.</summary>
+    static Control Help(string key)
+    {
+        var tip = new TextBlock { Text = L.T(key), TextWrapping = TextWrapping.Wrap, MaxWidth = 340, LineHeight = 20 };
+        var b = new Border { Child = new TextBlock() };
+        b.Classes.Add("help");
+        ToolTip.SetTip(b, tip);
+        ToolTip.SetShowDelay(b, 80);
+        ToolTip.SetPlacement(b, PlacementMode.Right);
+        return b;
+    }
+
+    static Control Row(string label, string? helpKey, Control field)
+    {
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        p.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, MinWidth = 70 });
+        p.Children.Add(field);
+        if (helpKey != null) p.Children.Add(Help(helpKey));
+        return p;
+    }
+
+    /// <summary>A themed block: accent bar, title, (?) help, then content.</summary>
+    static Control Card(string title, string? helpKey, params Control[] content)
+    {
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var t = new TextBlock { Text = title }; t.Classes.Add("h2");
+        head.Children.Add(t);
+        if (helpKey != null) head.Children.Add(Help(helpKey));
+
+        var bar = new Border { Width = 36, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 10) };
+        bar.Classes.Add("bar");
+
+        var body = new StackPanel { Spacing = 12 };
+        body.Children.Add(head);
+        body.Children.Add(bar);
+        foreach (var c in content) body.Children.Add(c);
+
+        var card = new Border { Child = body };
+        card.Classes.Add("card");
+        return card;
+    }
+
+    static Control Page(string title, string? desc, string? helpKey, params Control[] cards)
+    {
+        var stack = new StackPanel { Spacing = 16, Margin = new Thickness(32, 28, 32, 32), MaxWidth = 920, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var h = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var t = new TextBlock { Text = title }; t.Classes.Add("h1"); t.Classes.Add("accent");
+        h.Children.Add(t);
+        if (helpKey != null) h.Children.Add(Help(helpKey));
+        stack.Children.Add(h);
+        if (desc != null) { var d = new TextBlock { Text = desc }; d.Classes.Add("muted"); stack.Children.Add(d); }
+        foreach (var c in cards) stack.Children.Add(c);
+        stack.Children.Add(new TextBlock { Text = L.T("help.hover"), FontSize = 11, Opacity = .45 });
+        var sv = new ScrollViewer { Content = stack };
+        Dispatcher.UIThread.Post(() => sv.ScrollToHome(), DispatcherPriority.Loaded);
+        return sv;
+    }
+
+    static TextBlock Muted(string s) { var t = new TextBlock { Text = s }; t.Classes.Add("muted"); return t; }
+
+    static TextBox LogBox() => new()
+    {
+        IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 150, MaxHeight = 300,
+        FontFamily = new FontFamily("Cascadia Mono,Consolas,Menlo,monospace"),
+    };
 
     static void Append(TextBox box, string line) =>
         Dispatcher.UIThread.Post(() => { box.Text += line + Environment.NewLine; box.CaretIndex = box.Text.Length; });
 
-    // ---------- build pages ----------
-    Control BuildPage(string title, string desc, List<McpServerDef> servers, bool preselect, bool quick, bool allowPath = false)
+    Control EnvChips()
     {
+        var wrap = new WrapPanel();
+        if (_env == null) { wrap.Children.Add(Muted(L.T("log.running"))); return wrap; }
+        void Chip(string name, bool ok, string? extra = null)
+        {
+            var t = new TextBlock
+            {
+                Text = $"{(ok ? "●" : "○")} {name}{(extra != null ? " · " + extra : "")}",
+                Foreground = ok ? Brushes.MediumSeaGreen : new SolidColorBrush(Color.Parse("#99FFFFFF")),
+            };
+            var c = new Border { Child = t }; c.Classes.Add("chip");
+            wrap.Children.Add(c);
+        }
+        Chip("ollama", _env.Tools["ollama"] != null, _env.OllamaRunning ? L.T("env.running") : null);
+        Chip("mtplx", _env.Tools["mtplx"] != null);
+        Chip("oMLX", _env.Tools["omlx"] != null);
+        foreach (var n in new[] { "node", "uvx", "python", "docker" }) Chip(n, _env.Tools[n] != null);
+        return wrap;
+    }
+
+    Control EnvCard() => Card(L.T("sec.env"), "help.env",
+        EnvChips(),
+        Muted($"{L.T("env.gpu")}: {(_env?.GpuName == null ? L.T("env.none") : $"{_env.GpuName} ({_env.VramGb} GB)")}   ·   {L.T("env.ram")}: {_env?.RamGb} GB"));
+
+    // ------------------------------------------------------------ build pages
+    Control BuildBuild(string title, string desc, string? helpKey, List<McpServerDef> servers, bool quick = false, bool allowPath = false)
+    {
+        // ① target
+        var clientNames = new List<string> { L.T("client.desktop"), L.T("client.cursor"), L.T("client.project") };
+        if (allowPath) clientNames.Add(L.T("client.custom"));
+        var client = new ComboBox { ItemsSource = clientNames, SelectedIndex = 0, MinWidth = 240 };
+        var path = new TextBox { PlaceholderText = L.T("lbl.path"), MinWidth = 360, IsVisible = false };
+        client.SelectionChanged += (_, _) => path.IsVisible = allowPath && client.SelectedIndex == 3;
+        var targetRows = new List<Control> { Row(L.T("lbl.client"), "help.client", client) };
+        if (allowPath) targetRows.Add(Row(L.T("lbl.path"), "help.path", path));
+        var target = Card(L.T("sec.target"), "help.target", targetRows.ToArray());
+
+        // ② method
+        var methods = new List<string> { L.T("method.auto"), "npx", "uvx", "pip", "docker" };
+        var method = new ComboBox { ItemsSource = methods, SelectedIndex = 0, MinWidth = 160 };
+        var dry = new ToggleSwitch { OnContent = null, OffContent = null };
+        var methodCard = Card(L.T("sec.method"), null, Row(L.T("lbl.method"), "help.method", method), Row(L.T("lbl.dryrun"), "help.dry", dry));
+
+        // ③ servers
         var checks = new List<(CheckBox Box, McpServerDef Def)>();
-        var list = new StackPanel { Spacing = 6 };
+        var list = new StackPanel { Spacing = 8 };
         foreach (var s in servers)
         {
+            var chip = new TextBlock { Text = s.Verified ? L.T("tag.verified") : L.T("tag.unverified"), FontSize = 11, Foreground = s.Verified ? Brushes.MediumSeaGreen : Brushes.Orange };
             var cb = new CheckBox
             {
-                IsChecked = preselect || (s.Recommended && s.Verified),
-                IsEnabled = !quick,
+                IsChecked = s.Verified && (quick || s.Recommended), IsEnabled = !quick,
                 Content = new StackPanel
                 {
                     Children =
                     {
                         new TextBlock { Text = $"{s.Name}  ·  {s.Id}  ·  {string.Join("/", s.Methods.Select(m => m.Kind))}", FontWeight = FontWeight.SemiBold },
-                        new TextBlock { Text = s.Desc, Opacity = .75, TextWrapping = TextWrapping.Wrap },
-                        new TextBlock { Text = s.Verified ? L.T("tag.verified") : L.T("tag.unverified"), FontSize = 11, Foreground = s.Verified ? Brushes.SeaGreen : Brushes.DarkOrange },
+                        Muted(s.Desc), chip,
                     },
                 },
             };
-            if (!quick && !s.Verified) cb.IsChecked = false;
-            checks.Add((cb, s));
-            list.Children.Add(cb);
+            checks.Add((cb, s)); list.Children.Add(cb);
         }
-        if (servers.Count == 0) list.Children.Add(Desc(L.T("log.nothing")));
+        if (servers.Count == 0) list.Children.Add(Muted(L.T("log.nothing")));
+        var serversCard = Card(L.T("sec.servers"), "help.servers", list);
 
-        var client = new ComboBox
-        {
-            ItemsSource = new[] { L.T("client.desktop"), L.T("client.cursor"), L.T("client.project") }.Concat(allowPath ? new[] { L.T("client.custom") } : Array.Empty<string>()).ToList(),
-            SelectedIndex = 0, MinWidth = 220,
-        };
-        var methods = new List<string> { L.T("method.auto"), "npx", "uvx", "pip", "docker" };
-        var method = new ComboBox { ItemsSource = methods, SelectedIndex = 0, MinWidth = 120 };
-        var path = new TextBox { PlaceholderText = L.T("lbl.path"), IsVisible = allowPath, MinWidth = 320 };
-        var dry = new CheckBox { Content = L.T("lbl.dryrun"), IsChecked = false };
+        // ④ run
         var log = LogBox();
+        var progress = new ProgressBar { IsIndeterminate = true, IsVisible = false, Height = 4 };
         var btn = new Button { Content = L.T("btn.build"), HorizontalAlignment = HorizontalAlignment.Left };
-
+        btn.Classes.Add("primary");
         btn.Click += async (_, _) =>
         {
             var ids = checks.Where(c => c.Box.IsChecked == true).Select(c => c.Def.Id).ToList();
-            var target = client.SelectedIndex switch { 1 => ClientTarget.Cursor, 2 => ClientTarget.Project, 3 => ClientTarget.Custom, _ => ClientTarget.Desktop };
-            if (target == ClientTarget.Custom && string.IsNullOrWhiteSpace(path.Text)) { Append(log, L.T("lbl.path") + "?"); return; }
+            var tgt = client.SelectedIndex switch { 1 => ClientTarget.Cursor, 2 => ClientTarget.Project, 3 => ClientTarget.Custom, _ => ClientTarget.Desktop };
+            if (tgt == ClientTarget.Custom && string.IsNullOrWhiteSpace(path.Text)) { Append(log, L.T("lbl.path") + "?"); return; }
             var req = new BuildRequest
             {
-                Ids = ids, Client = target, CustomPath = path.Text?.Trim(),
+                Ids = ids, Client = tgt, CustomPath = path.Text?.Trim(),
                 Method = method.SelectedIndex <= 0 ? null : methods[method.SelectedIndex],
                 DryRun = dry.IsChecked == true,
             };
-            btn.IsEnabled = false; log.Text = L.T("log.running") + Environment.NewLine;
+            btn.IsEnabled = false; progress.IsVisible = true; log.Text = L.T("log.running") + Environment.NewLine;
             try
             {
                 var env = _env ?? await Detector.DetectAsync();
                 await Task.Run(() => BuildService.RunAsync(req, env, line => Append(log, line)));
             }
             catch (Exception ex) { Append(log, ex.Message); }
-            finally { btn.IsEnabled = true; }
+            finally { btn.IsEnabled = true; progress.IsVisible = false; }
         };
+        var runCard = Card(L.T("sec.run"), "help.run", btn, progress, log);
 
-        var options = new WrapPanel
-        {
-            Children =
-            {
-                Labeled(L.T("lbl.client"), client), Labeled(L.T("lbl.method"), method), dry,
-            },
-        };
-        foreach (var c in options.Children) c.Margin = new Thickness(0, 0, 16, 6);
-
-        var body = new StackPanel { Spacing = 10, Margin = new Thickness(20) };
-        body.Children.Add(Title_(title));
-        body.Children.Add(Desc(desc));
-        body.Children.Add(EnvSummary());
-        body.Children.Add(new TextBlock { Text = L.T("lbl.servers"), FontWeight = FontWeight.SemiBold });
-        body.Children.Add(new Border { BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10), Child = list });
-        body.Children.Add(options);
-        body.Children.Add(path);
-        body.Children.Add(btn);
-        body.Children.Add(new TextBlock { Text = L.T("lbl.log"), FontWeight = FontWeight.SemiBold });
-        body.Children.Add(log);
-        return new ScrollViewer { Content = body };
+        return Page(title, desc, helpKey, EnvCard(), target, methodCard, serversCard, runCard);
     }
 
-    static Control Labeled(string label, Control c) =>
-        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center }, c } };
-
-    Control EnvSummary()
-    {
-        if (_env == null) return Desc(L.T("log.running"));
-        string Mark(string t) => _env.Tools.GetValueOrDefault(t) != null ? "✓" : "✗";
-        var s = $"ollama {Mark("ollama")}{(_env.OllamaRunning ? " (" + L.T("env.running") + ")" : "")}   mtplx {Mark("mtplx")}   oMLX {Mark("omlx")}   |   node {Mark("node")}  uvx {Mark("uvx")}  python {Mark("python")}  docker {Mark("docker")}";
-        return new Border
-        {
-            Background = new SolidColorBrush(Colors.Gray, .12), CornerRadius = new CornerRadius(6), Padding = new Thickness(10),
-            Child = new TextBlock { Text = s, FontFamily = new FontFamily("Consolas,Menlo,monospace"), TextWrapping = TextWrapping.Wrap },
-        };
-    }
-
+    // ------------------------------------------------------------ models page
     Control BuildModels()
     {
-        var body = new StackPanel { Spacing = 10, Margin = new Thickness(20) };
-        body.Children.Add(Title_(L.T("menu.models")));
-        body.Children.Add(Desc(L.T("models.desc")));
-        body.Children.Add(EnvSummary());
-        var log = LogBox();
-
-        if (_env == null) { body.Children.Add(Desc(L.T("log.running"))); return new ScrollViewer { Content = body }; }
+        if (_env == null) return Page(L.T("menu.models"), L.T("models.desc"), null, Card(L.T("sec.env"), "help.env", Muted(L.T("log.running"))));
         var env = _env;
+        var log = LogBox(); log.MinHeight = 90;
 
         var (gb, basis) = ModelAdvisor.Budget(env);
         var (eff, isAuto) = ModelAdvisor.Effective(env);
         var rec = ModelAdvisor.Recommend(env).Tag;
-        body.Children.Add(Desc($"{L.T("env.gpu")}: {(env.GpuName == null ? L.T("env.none") : $"{env.GpuName} ({env.VramGb} GB)")}  ·  {L.T("models.budget", gb, L.T("models.basis." + basis))}"));
-        body.Children.Add(new TextBlock
-        {
-            Text = L.T("models.effective", eff, isAuto ? L.T("models.auto") : L.T("models.manual")),
-            FontWeight = FontWeight.SemiBold,
-        });
 
-        var listBox = new ListBox { MaxHeight = 330 };
+        var effText = new TextBlock { Text = L.T("models.effective", eff, isAuto ? L.T("models.auto") : L.T("models.manual")), FontWeight = FontWeight.SemiBold, FontSize = 16 };
+        effText.Classes.Add("accent");
+        var current = Card(L.T("sec.current"), "help.default",
+            effText,
+            Row(L.T("env.gpu"), "help.budget", Muted($"{(env.GpuName == null ? L.T("env.none") : $"{env.GpuName} ({env.VramGb} GB)")}  ·  {L.T("models.budget", gb, L.T("models.basis." + basis))}")));
+
+        var listBox = new ListBox { MaxHeight = 340, Background = Brushes.Transparent };
         foreach (var m in ModelAdvisor.Models)
         {
             var fits = ModelAdvisor.Fits(m, env);
@@ -226,29 +431,26 @@ public class MainWindow : Window
                     {
                         new TextBlock { Text = m.Tag, Width = 150, FontWeight = FontWeight.SemiBold },
                         new TextBlock { Text = $"~{m.SizeGb:0.#} GB", Width = 80 },
-                        new TextBlock { Text = fits ? L.T("models.fit") : L.T("models.nofit"), Width = 80, Foreground = fits ? Brushes.SeaGreen : Brushes.IndianRed },
+                        new TextBlock { Text = fits ? L.T("models.fit") : L.T("models.nofit"), Width = 80, Foreground = fits ? Brushes.MediumSeaGreen : Brushes.IndianRed },
                         new TextBlock { Text = string.Join(" · ", flags), Opacity = .75 },
                     },
                 },
             });
         }
-        body.Children.Add(listBox);
-        body.Children.Add(Desc(L.T("models.note")));
+        var listCard = Card(L.T("sec.models"), "help.models", listBox, Muted(L.T("models.note")));
 
         ModelInfo? Selected() => (listBox.SelectedItem as ListBoxItem)?.Tag as ModelInfo;
 
-        var set = new Button { Content = L.T("btn.setdefault") };
+        var set = new Button { Content = L.T("btn.setdefault") }; set.Classes.Add("primary");
         set.Click += (_, _) =>
         {
             if (Selected() is not { } m) { Append(log, L.T("models.pick")); return; }
             ModelSettings.Save(m.Tag);
-            Append(log, L.T("models.set", m.Tag));
-            if (!ModelAdvisor.Fits(m, env)) Append(log, L.T("models.toobig", m.Tag));
-            Show(PageKind.Models);
+            Show(PageKind.Models, animate: false);
         };
-        var auto = new Button { Content = L.T("btn.autopick") };
-        auto.Click += (_, _) => { ModelSettings.Save(null); Show(PageKind.Models); };
-        var pull = new Button { Content = L.T("btn.pull"), IsEnabled = env.Tools["ollama"] != null };
+        var auto = new Button { Content = L.T("btn.autopick") }; auto.Classes.Add("ghost");
+        auto.Click += (_, _) => { ModelSettings.Save(null); Show(PageKind.Models, animate: false); };
+        var pull = new Button { Content = L.T("btn.pull"), IsEnabled = env.Tools["ollama"] != null }; pull.Classes.Add("ghost");
         pull.Click += async (_, _) =>
         {
             var tag = Selected()?.Tag ?? eff;
@@ -262,41 +464,48 @@ public class MainWindow : Window
             }
             finally { pull.IsEnabled = true; }
         };
+        var pullHelp = Help("help.pull");
+        var actions = Card(L.T("sec.actions"), null,
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { set, auto, pull, pullHelp } }, log);
 
-        body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { set, auto, pull } });
-        body.Children.Add(log);
-        return new ScrollViewer { Content = body };
+        return Page(L.T("menu.models"), L.T("models.desc"), null, EnvCard(), current, listCard, actions);
     }
 
+    // ------------------------------------------------------------ optimize / detect
     Control BuildOptimize()
     {
-        var body = new StackPanel { Spacing = 10, Margin = new Thickness(20) };
-        body.Children.Add(Title_(L.T("menu.optimize")));
-        body.Children.Add(EnvSummary());
-        var log = LogBox();
         var recs = _env == null ? new List<Tuning>() : Optimizer.Recommend(_env);
-        body.Children.Add(new TextBlock { Text = L.T("opt.title"), FontWeight = FontWeight.SemiBold });
-        if (recs.Count == 0) body.Children.Add(Desc(L.T("opt.none")));
+        var log = LogBox(); log.MinHeight = 80;
+
+        var rows = new StackPanel { Spacing = 8 };
+        if (recs.Count == 0) rows.Children.Add(Muted(L.T("opt.none")));
         foreach (var t in recs)
-            body.Children.Add(new StackPanel { Children = { new TextBlock { Text = $"{t.Key} = {t.Value}", FontWeight = FontWeight.SemiBold }, Desc(t.Reason) } });
-        if (_env is { IsAppleSilicon: false }) body.Children.Add(Desc(L.T("env.mlx.na")));
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            line.Children.Add(new TextBlock { Text = $"{t.Key} = {t.Value}", FontFamily = new FontFamily("Cascadia Mono,Consolas,Menlo,monospace") });
+            var h = new Border { Child = new TextBlock() }; h.Classes.Add("help");   // hover = the reason for this value
+            ToolTip.SetTip(h, new TextBlock { Text = t.Reason, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 });
+            ToolTip.SetShowDelay(h, 80);
+            line.Children.Add(h);
+            rows.Children.Add(line);
+        }
+        if (_env is { IsAppleSilicon: false }) rows.Children.Add(Muted(L.T("env.mlx.na")));
 
         var btn = new Button { Content = L.T("btn.apply"), IsEnabled = recs.Count > 0, HorizontalAlignment = HorizontalAlignment.Left };
+        btn.Classes.Add("primary");
         btn.Click += (_, _) => { log.Text = ""; foreach (var m in Optimizer.Apply(recs)) Append(log, m); };
-        body.Children.Add(btn);
-        body.Children.Add(log);
-        return new ScrollViewer { Content = body };
+
+        return Page(L.T("menu.optimize"), null, null,
+            EnvCard(), Card(L.T("sec.tuning"), "help.opt", rows, btn), Card(L.T("lbl.log"), "help.log", log));
     }
 
     Control BuildDetect()
     {
-        var box = LogBox(); box.MinHeight = 320;
+        var box = LogBox(); box.MaxHeight = 420; box.MinHeight = 260;
         box.Text = _env == null ? L.T("log.running") : Detector.Describe(_env);
-        var btn = new Button { Content = L.T("btn.refresh"), HorizontalAlignment = HorizontalAlignment.Left };
-        btn.Click += async (_, _) => await RefreshEnvAsync();
-        return new ScrollViewer
-        {
-            Content = new StackPanel { Spacing = 10, Margin = new Thickness(20), Children = { Title_(L.T("menu.detect")), btn, box } },
-        };
+        var btn = new Button { Content = "↻  " + L.T("btn.refresh"), HorizontalAlignment = HorizontalAlignment.Left };
+        btn.Classes.Add("primary");
+        btn.Click += async (_, _) => { btn.IsEnabled = false; box.Text = L.T("log.running"); await RefreshEnvAsync(); };
+        return Page(L.T("menu.detect"), null, null, EnvCard(), Card(L.T("sec.report"), "help.detect", box, btn));
     }
 }

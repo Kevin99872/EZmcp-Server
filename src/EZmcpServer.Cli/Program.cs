@@ -1,4 +1,5 @@
 using System.Text;
+using EZmcpServer.Cli;
 using EZmcpServer.Core;
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -36,11 +37,21 @@ try
 {
     switch (cmd)
     {
-        case null: return await Interactive();
+        case null: return await Tui.RunAsync();
         case "help" or "-h" or "--help" or "/?": Console.WriteLine(L.T("cli.help")); return 0;
         case "lang":
             if (raw.Count > 1 && L.TryParse(raw[1], out var nl)) { L.Set(nl); Console.WriteLine(L.T("cli.lang.set", nl)); return 0; }
             Console.Error.WriteLine("ezmcp lang zh|en"); return 2;
+        case "theme":
+            if (raw.Count > 1)
+            {
+                if (Themes.Find(raw[1]) is { } th) { Settings.Theme = th.Id; Settings.Save(); Console.WriteLine(L.T("theme.set", th.Id)); return 0; }
+                Console.Error.WriteLine(L.T("theme.unknown", raw[1], string.Join(", ", Themes.All.Select(x => x.Id)))); return 2;
+            }
+            Tui.PrintThemes(); return 0;
+        case "dashboard":
+            Tui.Banner();
+            Tui.Dashboard(await Detector.DetectAsync()); return 0;
         case "list": PrintList(Catalog.ByType(type)); return 0;
         case "detect": Console.WriteLine(Detector.Describe(await Detector.DetectAsync())); return 0;
         case "models": return await Models(raw.ElementAtOrDefault(1)?.ToLowerInvariant(), raw.ElementAtOrDefault(2));
@@ -164,66 +175,4 @@ int Remove(string? id)
     if (!File.Exists(p)) { Console.WriteLine(L.T("cli.noconfig", p)); return 1; }
     if (ConfigWriter.Remove(p, id)) { Console.WriteLine(L.T("cli.removed", id, p)); return 0; }
     Console.WriteLine(L.T("cli.notfound", id)); return 1;
-}
-
-// ---- interactive menu (mirrors the GUI menu) ----
-async Task<int> Interactive()
-{
-    while (true)
-    {
-        Console.WriteLine();
-        Console.WriteLine("== " + L.T("app.title") + " ==");
-        Console.WriteLine($" 1) {L.T("menu.quick")}");
-        Console.WriteLine($" 2) {L.T("menu.detail")} › {L.T("menu.t2i")}");
-        Console.WriteLine($" 3) {L.T("menu.detail")} › {L.T("menu.text")}");
-        Console.WriteLine($" 4) {L.T("menu.detail")} › {L.T("menu.custom")}");
-        Console.WriteLine($" 5) {L.T("menu.optimize")}");
-        Console.WriteLine($" 6) {L.T("menu.detect")}");
-        Console.WriteLine($" 7) {L.T("menu.lang")}");
-        Console.WriteLine($" 8) {L.T("menu.models")}");
-        Console.WriteLine($" 0) {L.T("menu.exit")}");
-        Console.Write(L.T("menu.choose") + ": ");
-        switch (Console.ReadLine()?.Trim())
-        {
-            case "1": PickClient(); await Build(Catalog.QuickSet().Select(s => s.Id).ToList(), confirm: true); break;
-            case "2": await Detailed("image"); break;
-            case "3": await Detailed("text"); break;
-            case "4": await Detailed("all"); break;
-            case "5": await Optimize(false);
-                Console.Write(L.T("cli.confirm"));
-                if (Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes") await Optimize(true);
-                break;
-            case "6": Console.WriteLine(Detector.Describe(await Detector.DetectAsync())); break;
-            case "7": L.Set(L.Current == Lang.Zh ? Lang.En : Lang.Zh); Console.WriteLine(L.T("cli.lang.set", L.Current)); break;
-            case "8":
-                await Models(null, null);
-                Console.Write("set <tag|auto> / pull / Enter: ");
-                var sel = Console.ReadLine()?.Trim();
-                if (sel == "pull") await Models("pull", null);
-                else if (!string.IsNullOrEmpty(sel)) await Models("set", sel);
-                break;
-            case "0" or null: return 0;
-        }
-    }
-}
-
-void PickClient()
-{
-    Console.Write(L.T("cli.pick.client"));
-    client = Console.ReadLine()?.Trim() switch { "2" => ClientTarget.Cursor, "3" => ClientTarget.Project, _ => ClientTarget.Desktop };
-}
-
-async Task Detailed(string t)
-{
-    var list = Catalog.ByType(t);
-    if (list.Count == 0) { Console.WriteLine(L.T("log.nothing")); return; }
-    PrintList(list);
-    Console.Write(L.T("cli.pick.ids"));
-    var line = Console.ReadLine()?.Trim();
-    var ids = string.IsNullOrEmpty(line)
-        ? list.Where(s => s.Verified).Select(s => s.Id).ToList()
-        : line.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-              .Select(x => int.TryParse(x, out var n) && n >= 1 && n <= list.Count ? list[n - 1].Id : x).ToList();
-    PickClient();
-    await Build(ids, confirm: true);
 }
