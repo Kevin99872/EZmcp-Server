@@ -24,9 +24,15 @@ var customPath = Opt("--path");
 var method = Opt("--method");
 var type = Opt("--type") ?? "all";
 var idsOpt = Opt("--ids");
+var hub = new HfQuery
+{
+    Task = Opt("--task"), Library = Opt("--library"), Language = Opt("--language"),
+    License = Opt("--license") is { } lic ? "license:" + lic : null, Size = Opt("--params"), Sort = Opt("--sort") ?? "trendingScore",
+};
 var dry = Flag("--dry-run");
 var yes = Flag("--yes");
 var apply = Flag("--apply");
+var once = Flag("--once");
 var cmd = raw.FirstOrDefault()?.ToLowerInvariant();
 
 ClientTarget client;
@@ -55,6 +61,16 @@ try
         case "list": PrintList(Catalog.ByType(type)); return 0;
         case "detect": Console.WriteLine(Detector.Describe(await Detector.DetectAsync())); return 0;
         case "models": return await Models(raw.ElementAtOrDefault(1)?.ToLowerInvariant(), raw.ElementAtOrDefault(2));
+        case "params": return SetParam(raw.ElementAtOrDefault(1), raw.ElementAtOrDefault(2));
+        case "command": Console.WriteLine(Launch.Build(Frameworks.Current, card: (await Detector.DetectAsync()).Gpu)); return 0;
+        case "install": return await Install(raw.ElementAtOrDefault(1));
+        case "download": return await DownloadModel(raw.ElementAtOrDefault(1), raw.ElementAtOrDefault(2));
+        case "monitor": await Tui.MonitorFlow(once); return 0;
+        case "agent": return await AgentConfig(raw.ElementAtOrDefault(1));
+        case "gpu": return await SelectGpu(raw.ElementAtOrDefault(1));
+        case "framework": return SetFramework(raw.ElementAtOrDefault(1));
+        case "search": return await Search(raw.ElementAtOrDefault(1));
+        case "files": return await Files(raw.ElementAtOrDefault(1));
         case "optimize": return await Optimize(apply);
         case "installed": return Installed();
         case "remove": return Remove(raw.ElementAtOrDefault(1));
@@ -121,6 +137,7 @@ async Task<int> Models(string? sub, string? arg)
             return 0;
 
         case "pull":
+            if (Frameworks.Current.Id != "ollama") { Console.WriteLine(L.T("fw.nopull", Frameworks.Current.Name, "hf download <repo>")); return 2; }
             var tag = arg ?? ModelAdvisor.Effective(env).Tag;
             Console.WriteLine(L.T("models.pulling", tag));
             var (ok, msg) = await ModelAdvisor.PullAsync(tag, env);
@@ -131,7 +148,7 @@ async Task<int> Models(string? sub, string? arg)
             var (gb, basis) = ModelAdvisor.Budget(env);
             var (eff, isAuto) = ModelAdvisor.Effective(env);
             var rec = ModelAdvisor.Recommend(env).Tag;
-            Console.WriteLine($"{L.T("env.gpu")}: {(env.GpuName == null ? L.T("env.none") : $"{env.GpuName} ({env.VramGb} GB)")}");
+            Console.WriteLine($"{L.T("env.gpu")}: {env.Gpu?.Label ?? L.T("env.none")}");
             Console.WriteLine(L.T("models.budget", gb, L.T("models.basis." + basis)));
             Console.WriteLine(L.T("models.effective", eff, isAuto ? L.T("models.auto") : L.T("models.manual")));
             Console.WriteLine();
@@ -145,6 +162,164 @@ async Task<int> Models(string? sub, string? arg)
             Console.WriteLine("\n" + L.T("models.note"));
             return 0;
     }
+}
+
+async Task<int> Install(string? id)
+{
+    if (id == null)
+    {
+        foreach (var c in Installers.All) Console.WriteLine($"  {c.Id,-10} {c.Status,-18} {(c.Installed || c.Unsupported ? "" : c.Guide)}");
+        return 0;
+    }
+    List<Component> items;
+    if (id.Equals("all", StringComparison.OrdinalIgnoreCase)) items = Installers.Missing;
+    else
+    {
+        var item = Installers.Find(id);
+        if (item == null) { Console.Error.WriteLine("ezmcp install <all|" + string.Join("|", Installers.All.Select(c => c.Id)) + ">"); return 2; }
+        if (item.Installed) { Console.WriteLine($"{item.Name}: {item.Status}"); return 0; }
+        if (item.Command == null) { Console.WriteLine($"{item.Name}: {item.Status}  {item.Url}"); return 1; }
+        items = new() { item };
+    }
+    if (items.Count == 0) { Console.WriteLine(L.T("log.nothing")); return 0; }
+    return await Confirmed("install", Installers.Script(items));
+}
+
+async Task<int> Confirmed(string name, string script)
+{
+    Console.WriteLine(script);
+    if (dry) return 0;
+    if (!yes)
+    {
+        Console.Write(L.T("cli.confirm"));
+        if (!(Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes")) return 1;
+    }
+    return await Scripts.RunHereAsync(name, script);
+}
+
+async Task<int> DownloadModel(string? repo, string? quant)
+{
+    if (repo == null) { Console.WriteLine(L.T("cli.help")); return 2; }
+    var fw = Frameworks.Current;
+    var env = await Detector.DetectAsync();
+    var list = await HuggingFace.VariantsAsync(repo, fw.HfFilter);
+    if (list.Count == 0) { Console.WriteLine(L.T("hub.nofiles", fw.HfFilter.ToUpperInvariant())); return 1; }
+    // no quant given: the largest build that fits, else the smallest
+    var v = quant == null ? list.LastOrDefault(x => x.Fits(env, fw.Id)) ?? list[0]
+        : list.FirstOrDefault(x => string.Equals(x.Quant, quant, StringComparison.OrdinalIgnoreCase));
+    if (v == null) { Console.Error.WriteLine(string.Join(" ", list.Select(x => x.Quant ?? x.Name))); return 2; }
+    if (Downloads.For(fw, repo, v) is not { } dl) { Console.WriteLine(L.T("dl.auto")); return 0; }
+    Console.WriteLine(L.T("dl.review", v.SizeGb));
+    if (!dry) Downloads.Remember(fw, repo, v, dl);
+    return await Confirmed("download", dl.Script);
+}
+
+async Task<int> AgentConfig(string? id)
+{
+    var agent = id == null ? null : Agents.Find(id);
+    if (agent == null) { Console.WriteLine("ezmcp agent " + string.Join("|", Agents.All.Select(a => a.Id))); return id == null ? 0 : 2; }
+    var env = await Detector.DetectAsync();
+    var fw = Frameworks.Current;
+    var servers = idsOpt != null
+        ? Catalog.All().Where(x => idsOpt.Split(',').Contains(x.Id)).ToList()
+        : Catalog.All().Where(x => x.Verified && x.Recommended).ToList();
+    var endpoint = Agents.DefaultEndpoint(fw);
+    var plan = Agents.Plan(agent, endpoint, servers, env);
+    Console.WriteLine(plan.Preview);
+    Console.WriteLine(L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path));
+    if (dry) return 0;
+    if (!yes)
+    {
+        Console.Write(L.T("cli.confirm"));
+        if (!(Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes")) return 1;
+    }
+    var backup = Agents.Apply(plan);
+    Console.WriteLine(L.T("agent.done", plan.Path, Agents.WriteStartScript(agent, fw, env.Gpu, endpoint)));
+    if (backup != null) Console.WriteLine(L.T("agent.backup", backup));
+    return 0;
+}
+
+int SetParam(string? name, string? value)
+{
+    var fw = Frameworks.Current;
+    if (name == "reset") { Parameters.Reset(fw); Console.WriteLine(L.T("params.saved")); return 0; }
+    if (name == null)
+    {
+        var values = Parameters.Load(fw);
+        Console.WriteLine(fw.Name);
+        foreach (var p in Parameters.For(fw)) Console.WriteLine($"  {p.Key,-28} {values.GetValueOrDefault(p.Key) ?? L.T("params.default"),-12} {p.Help}  [{p.Hint}]");
+        return 0;
+    }
+    var found = Parameters.For(fw).FirstOrDefault(p => p.Key.TrimStart('-').Equals(name.TrimStart('-'), StringComparison.OrdinalIgnoreCase));
+    if (found == null || value == null) { Console.Error.WriteLine("ezmcp params <name> <value|->"); return 2; }
+    if (!Parameters.Set(fw, found, value == "-" ? null : value)) { Console.Error.WriteLine(L.T("params.bad", found.Key, found.Hint)); return 2; }
+    Console.WriteLine(L.T("params.saved"));
+    return 0;
+}
+
+async Task<int> SelectGpu(string? arg)
+{
+    var env = await Detector.DetectAsync();
+    var strata = Frameworks.Current.Id == "strata";
+    if (arg != null)
+    {
+        var auto = arg.Equals("auto", StringComparison.OrdinalIgnoreCase);
+        var picked = new List<int>();
+        if (!auto)
+            foreach (var part in arg.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!int.TryParse(part, out var n) || n < 0 || n >= env.Gpus.Count || (strata && !env.Gpus[n].Nvidia)) { Console.Error.WriteLine("ezmcp gpu <n|auto>"); return 2; }
+                picked.Add(n);
+            }
+        if (!auto && (picked.Count == 0 || (!strata && picked.Count > 1))) { Console.Error.WriteLine("ezmcp gpu <n|auto>"); return 2; }
+        if (strata) ModelSettings.SaveStrataGpus(picked.Select(n => env.Gpus[n].CudaIndex!.Value).OrderBy(i => i));
+        else ModelSettings.SaveGpu(auto ? null : env.Gpus[picked[0]].Key);
+        Console.WriteLine(L.T("gpu.set", auto ? L.T("gpu.auto") : string.Join(", ", picked.Select(n => env.Gpus[n].Label))));
+        return 0;
+    }
+    var chosen = Gpus.StrataSelection(env.Gpus);
+    for (var i = 0; i < env.Gpus.Count; i++)
+    {
+        var g = env.Gpus[i];
+        var on = strata ? chosen.Contains(g.CudaIndex ?? -1) : g.Key == env.Gpu?.Key;
+        Console.WriteLine($"{(on ? "*" : " ")} {i}  {g.Label}");
+    }
+    if (env.Gpus.Count == 0) Console.WriteLine(L.T("env.none"));
+    return 0;
+}
+
+int SetFramework(string? id)
+{
+    if (id != null)
+    {
+        if (!Frameworks.All.Any(f => f.Id.Equals(id, StringComparison.OrdinalIgnoreCase))) { Console.Error.WriteLine("ezmcp framework " + string.Join("|", Frameworks.All.Select(f => f.Id))); return 2; }
+        ModelSettings.SaveFramework(Frameworks.Find(id).Id);
+        Console.WriteLine(L.T("fw.set", Frameworks.Find(id).Name));
+        return 0;
+    }
+    foreach (var f in Frameworks.All) Console.WriteLine($"{(f.Id == Frameworks.Current.Id ? "*" : " ")} {f.Id,-10} {f.Note}");
+    return 0;
+}
+
+async Task<int> Search(string? text)
+{
+    hub.Search = text;
+    hub.Format = Frameworks.Current.HfFilter;
+    var (models, _) = await HuggingFace.SearchAsync(HuggingFace.BuildUrl(hub));
+    if (models.Count == 0) { Console.WriteLine(L.T("hub.none")); return 1; }
+    foreach (var m in models) Console.WriteLine($"{m.Downloads,12:N0}  {m.Id}");
+    return 0;
+}
+
+async Task<int> Files(string? repo)
+{
+    if (repo == null) { Console.WriteLine(L.T("cli.help")); return 2; }
+    var fw = Frameworks.Current;
+    var env = await Detector.DetectAsync();
+    var list = await HuggingFace.VariantsAsync(repo, fw.HfFilter);
+    if (list.Count == 0) { Console.WriteLine(L.T("hub.nofiles", fw.HfFilter.ToUpperInvariant())); return 1; }
+    foreach (var v in list) Console.WriteLine($"{v.SizeGb,8:0.0} GB  {(v.Fits(env, fw.Id) ? L.T("models.fit") : L.T("models.nofit")),-6}  {fw.Command(repo, v.Quant)}");
+    return 0;
 }
 
 async Task<int> Optimize(bool doApply)

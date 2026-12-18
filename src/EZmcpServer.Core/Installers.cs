@@ -1,0 +1,211 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace EZmcpServer.Core;
+
+/// <summary>Something the tool can use. Nothing here is installed without the user choosing it and confirming.</summary>
+public record Component(string Id, string Name, string Group, string[] Probes, string Url,
+    string? Windows = null, string? Mac = null, string? Linux = null, bool AppleOnly = false,
+    string GuideZh = "", string GuideEn = "")
+{
+    /// <summary>The install script lines for this computer; null = this platform is not covered.</summary>
+    public string? Command => Unsupported ? null
+        : OperatingSystem.IsWindows() ? Windows : OperatingSystem.IsMacOS() ? Mac : Linux;
+
+    /// <summary>What happens and what the user has to do afterwards.</summary>
+    public string Guide => L.Pick(GuideZh, GuideEn);
+
+    public bool Installed => Probes.Any(p => Detector.Which(p) != null)
+        || File.Exists(Installers.Marker(Id))
+        || (Id == "koboldcpp" && File.Exists(Installers.KoboldExe));
+    public bool Unsupported => AppleOnly && !Installers.IsAppleSilicon;
+
+    public string Status => Installed ? L.T("inst.yes") : Unsupported ? L.T("inst.unsupported") : Command == null ? L.T("inst.manual") : L.T("inst.no");
+}
+
+public static class Installers
+{
+    public static bool IsAppleSilicon => OperatingSystem.IsMacOS() &&
+        System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+
+    /// <summary>Written by the script for things that are not visible on PATH (e.g. installed inside WSL).</summary>
+    public static string Marker(string id) => Path.Combine(Settings.Dir, "installed", id);
+
+    public static string KoboldExe => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KoboldCpp", "koboldcpp.exe");
+
+    static string Winget(string id) => $"winget install --id {id} -e";
+
+    // ---- script bodies (constants only: nothing typed by the user or fetched from a server is spliced in) ----
+
+    static readonly string Kobold = string.Join("\n",
+        "$dir = Join-Path $env:LOCALAPPDATA 'Programs\\KoboldCpp'",
+        "New-Item -ItemType Directory -Force $dir | Out-Null",
+        "$asset = if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { 'koboldcpp.exe' } else { 'koboldcpp-nocuda.exe' }",
+        "curl.exe -fL --retry 3 -o \"$dir\\koboldcpp.part\" \"https://github.com/LostRuins/koboldcpp/releases/latest/download/$asset\"",
+        "if ($LASTEXITCODE -eq 0) { Move-Item -Force \"$dir\\koboldcpp.part\" \"$dir\\koboldcpp.exe\" }");
+
+    // the vendor's documented installer, saved to disk first so it can be read, then run
+    static readonly string StrataWin = string.Join("\n",
+        "$file = Join-Path $env:TEMP 'strata-install.ps1'",
+        "curl.exe -fL --retry 3 -o $file 'https://github.com/Niko1221/Strata/releases/latest/download/install.ps1'",
+        "if ($LASTEXITCODE -eq 0) { Invoke-Expression (Get-Content -Raw $file) }");
+
+    static readonly string HermesWin = string.Join("\n",
+        "$file = Join-Path $env:TEMP 'hermes-install.ps1'",
+        "curl.exe -fL --retry 3 -o $file 'https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.ps1'",
+        "if ($LASTEXITCODE -eq 0) { Invoke-Expression (Get-Content -Raw $file) }");
+
+    const string HermesSh = "curl -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh -o /tmp/hermes-install.sh && bash /tmp/hermes-install.sh";
+
+    const string StrataSh = "curl -fsSL --connect-timeout 15 --max-time 120 https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o /tmp/strata-install.sh && sh /tmp/strata-install.sh";
+
+    /// <summary>uv environment under ~/ezmcp/&lt;name&gt;, used natively on Linux and inside WSL on Windows.</summary>
+    static string PyEnv(string name, string package) =>
+        "command -v uv >/dev/null || [ -x $HOME/.local/bin/uv ] || curl -LsSf https://astral.sh/uv/install.sh | sh; " +
+        "export PATH=$HOME/.local/bin:$PATH; " +
+        $"uv venv --allow-existing --python 3.12 $HOME/ezmcp/{name} && uv pip install --python $HOME/ezmcp/{name}/bin/python {package}";
+
+    static string InWsl(string bash) => string.Join("\n",
+        "$distro = (wsl.exe -l -q) 2>$null",
+        "if ($LASTEXITCODE -ne 0 -or -not $distro) {",
+        "    wsl.exe --install",
+        "    Write-Host " + Quote("WSL 已開始安裝。請重新開機並完成 Ubuntu 帳號設定，然後回來再執行一次本項目。 / WSL setup started: reboot, create the Ubuntu user, then run this item again."),
+        "    $global:LASTEXITCODE = 1",
+        "} else {",
+        $"    wsl.exe -- bash -lc '{bash}'",
+        "}");
+
+    static string Quote(string s) => "'" + s.Replace("'", "''") + "'";
+
+    public static readonly List<Component> All = new()
+    {
+        new("opencode", "OpenCode", "agent", new[] { "opencode" }, "https://opencode.ai", "npm install -g opencode-ai", "npm install -g opencode-ai", "npm install -g opencode-ai",
+            GuideZh: "需要 Node.js（沒有的話請一併勾選）。", GuideEn: "Needs Node.js (tick it too if missing)."),
+        new("hermes", "Hermes Agent", "agent", new[] { "hermes" }, "https://github.com/NousResearch/hermes-agent", Windows: HermesWin, Mac: HermesSh, Linux: HermesSh,
+            GuideZh: "下載並執行 Hermes 官方安裝腳本。", GuideEn: "Downloads and runs the official Hermes install script."),
+        new("aider", "Aider", "agent", new[] { "aider" }, "https://aider.chat", "uv tool install aider-chat", "uv tool install aider-chat", "uv tool install aider-chat",
+            GuideZh: "需要 uv（沒有的話請一併勾選）。", GuideEn: "Needs uv (tick it too if missing)."),
+
+        new("node", "Node.js (npx)", "base", new[] { "node" }, "https://nodejs.org", Winget("OpenJS.NodeJS.LTS"), "brew install node"),
+        new("uv", "uv (uvx)", "base", new[] { "uvx", "uv" }, "https://docs.astral.sh/uv/", Winget("astral-sh.uv"), "brew install uv",
+            "curl -LsSf https://astral.sh/uv/install.sh | sh"),
+        new("python", "Python", "base", new[] { "python", "python3" }, "https://www.python.org/downloads/", Winget("Python.Python.3.13"), "brew install python"),
+        new("docker", "Docker", "base", new[] { "docker" }, "https://www.docker.com/products/docker-desktop/", Winget("Docker.DockerDesktop"),
+            GuideZh: "安裝後可能要重新開機；第一次請開啟 Docker Desktop 並接受其條款。", GuideEn: "May need a reboot; open Docker Desktop once and accept its terms."),
+
+        new("ollama", "ollama", "framework", new[] { "ollama" }, "https://ollama.com/download", Winget("Ollama.Ollama"), "brew install ollama",
+            GuideZh: "安裝後 ollama 會在背景執行，可直接到模型頁下載模型。", GuideEn: "Runs in the background afterwards; download models from the Models page."),
+        new("llamacpp", "llama.cpp", "framework", new[] { "llama-server" }, "https://github.com/ggml-org/llama.cpp", Winget("ggml.llamacpp"), "brew install llama.cpp",
+            GuideZh: "到模型庫下載 GGUF，再到參數設定複製啟動指令。", GuideEn: "Download a GGUF in the Model hub, then copy the launch command from Parameters."),
+        new("lmstudio", "LM Studio", "framework", new[] { "lms" }, "https://lmstudio.ai/download", Winget("ElementLabs.LMStudio"),
+            GuideZh: "請先開啟 LM Studio 一次，lms 指令才會啟用。", GuideEn: "Open LM Studio once so the lms command is set up."),
+        new("vllm", "vLLM", "framework", new[] { "vllm" }, "https://docs.vllm.ai",
+            Windows: InWsl(PyEnv("vllm", "vllm --torch-backend=auto")), Linux: PyEnv("vllm", "vllm --torch-backend=auto"),
+            GuideZh: "Windows 會裝在 WSL 內（沒有 WSL 會先安裝，需系統管理員同意與重新開機）。下載量數 GB，需要 NVIDIA 顯卡。",
+            GuideEn: "On Windows it goes into WSL (installed first if missing: admin prompt and reboot). Several GB; needs an NVIDIA card."),
+        new("sglang", "SGLang", "framework", new[] { "sglang" }, "https://docs.sglang.ai",
+            Windows: InWsl(PyEnv("sglang", "sglang --prerelease=allow")), Linux: PyEnv("sglang", "sglang --prerelease=allow"),
+            GuideZh: "同 vLLM：Windows 裝在 WSL 內，需要 NVIDIA 顯卡。", GuideEn: "Like vLLM: inside WSL on Windows; needs an NVIDIA card."),
+        new("koboldcpp", "KoboldCpp", "framework", new[] { "koboldcpp" }, "https://github.com/LostRuins/koboldcpp/releases",
+            Windows: Kobold,
+            GuideZh: "從官方 GitHub Release 下載單一執行檔到使用者資料夾，不需系統管理員。到模型庫下載 GGUF 後即可啟動。",
+            GuideEn: "Downloads the single executable from the official GitHub release into your user folder. Then download a GGUF in the Model hub."),
+        new("strata", "Strata", "framework", new[] { "strata" }, "https://github.com/Niko1221/Strata/releases/latest",
+            Windows: StrataWin, Mac: StrataSh, Linux: StrataSh,
+            GuideZh: "下載並執行 Strata 官方安裝腳本（不需系統管理員，會加入使用者 PATH）。完成後執行 strata launch，依提示選模型。",
+            GuideEn: "Downloads and runs Strata's official install script (no admin; adds to your user PATH). Then run strata launch and follow the prompts."),
+        new("mlxlm", "mlx-lm", "framework", new[] { "mlx_lm.server" }, "https://github.com/ml-explore/mlx-lm", Mac: "uv tool install mlx-lm", AppleOnly: true),
+        new("mtplx", "mtplx", "framework", new[] { "mtplx" }, "https://github.com/youssofal/MTPLX", Mac: "brew install youssofal/mtplx/mtplx", AppleOnly: true),
+        new("omlx", "oMLX", "framework", new[] { "omlx" }, "https://github.com/jundot/omlx", Mac: "brew install jundot/omlx/omlx", AppleOnly: true),
+    };
+
+    public static Component? Find(string id) => All.FirstOrDefault(c => c.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    public static string GroupName(string g) => g switch { "base" => L.T("inst.base"), "agent" => L.T("menu.agents"), _ => L.T("inst.frameworks") };
+
+    public static List<Component> Missing => Ordered(All.Where(c => !c.Installed && c.Command != null));
+
+    /// <summary>Base tools first, because the others may need them.</summary>
+    public static List<Component> Ordered(IEnumerable<Component> items) => items.OrderBy(c => c.Group == "base" ? 0 : c.Group == "framework" ? 1 : 2).ToList();
+
+    /// <summary>One script for the chosen items, with a numbered heading, a result line and the next step for each.</summary>
+    public static string Script(IReadOnlyList<Component> items)
+    {
+        var win = OperatingSystem.IsWindows();
+        var sb = new StringBuilder();
+        for (var i = 0; i < items.Count; i++)
+        {
+            var c = items[i];
+            var title = $"[{i + 1}/{items.Count}] {c.Name}";
+            if (win)
+            {
+                sb.AppendLine("Write-Host ''").AppendLine($"Write-Host {Quote(title)} -ForegroundColor Cyan");
+                if (c.Guide.Length > 0) sb.AppendLine($"Write-Host {Quote(c.Guide)}");
+                // pick up anything an earlier step added to PATH
+                sb.AppendLine("$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')");
+                sb.AppendLine("$global:LASTEXITCODE = 0");
+                sb.AppendLine(c.Command!.Replace("\n", Environment.NewLine));
+                sb.AppendLine("if ($LASTEXITCODE -eq 0) {");
+                sb.AppendLine($"    New-Item -ItemType Directory -Force {Quote(Path.GetDirectoryName(Marker(c.Id))!)} | Out-Null");
+                // PATH-visible tools are re-probed instead, so only WSL installs need a marker
+                if (c.Id is "vllm" or "sglang") sb.AppendLine($"    Set-Content {Quote(Marker(c.Id))} 'ok'");
+                sb.AppendLine($"    Write-Host {Quote(L.T("inst.done", c.Name))} -ForegroundColor Green");
+                sb.AppendLine($"}} else {{ Write-Host {Quote(L.T("inst.retry", c.Name, c.Url))} -ForegroundColor Yellow }}");
+            }
+            else
+            {
+                sb.AppendLine($"echo; echo '{title}'");
+                sb.AppendLine(c.Command!);
+            }
+        }
+        if (win) sb.AppendLine($"Write-Host ''").AppendLine($"Write-Host {Quote(L.T("inst.path"))}");
+        return sb.ToString();
+    }
+}
+
+/// <summary>Writes a reviewed script to ~/.ezmcp/scripts and runs it where the user can answer its prompts.</summary>
+public static class Scripts
+{
+    static string Save(string name, string body)
+    {
+        var dir = Path.Combine(Settings.Dir, "scripts");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, name + (OperatingSystem.IsWindows() ? ".ps1" : ".sh"));
+        // BOM so Windows PowerShell reads the Chinese text correctly
+        File.WriteAllText(path, body, new UTF8Encoding(OperatingSystem.IsWindows()));
+        return path;
+    }
+
+    static ProcessStartInfo Shell(string path, bool keepOpen)
+    {
+        if (!OperatingSystem.IsWindows()) return new ProcessStartInfo("/bin/sh") { ArgumentList = { path } };
+        var psi = new ProcessStartInfo("powershell.exe");
+        if (keepOpen) psi.ArgumentList.Add("-NoExit");
+        // RemoteSigned for this process only: scripts written locally run, the machine policy is untouched
+        foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", path }) psi.ArgumentList.Add(a);
+        return psi;
+    }
+
+    /// <summary>Run in the current console (CLI).</summary>
+    public static async Task<int> RunHereAsync(string name, string body)
+    {
+        var psi = Shell(Save(name, body), keepOpen: false);
+        psi.UseShellExecute = false;
+        using var p = Process.Start(psi)!;
+        await p.WaitForExitAsync();
+        return p.ExitCode;
+    }
+
+    /// <summary>For the GUI on Windows: a new terminal window that stays open. False elsewhere (copy the script).</summary>
+    public static bool OpenWindow(string name, string body)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        var psi = Shell(Save(name, body), keepOpen: true);
+        psi.UseShellExecute = true;
+        Process.Start(psi);
+        return true;
+    }
+
+    public static void OpenPage(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+}

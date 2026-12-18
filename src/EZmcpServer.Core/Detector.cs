@@ -5,8 +5,15 @@ using System.Text.Json;
 namespace EZmcpServer.Core;
 
 public record EnvInfo(
-    string Os, bool IsAppleSilicon, double RamGb, string? GpuName, double VramGb,
-    Dictionary<string, string?> Tools, bool OllamaRunning, List<string> OllamaModels);
+    string Os, bool IsAppleSilicon, double RamGb, List<GpuInfo> Gpus,
+    Dictionary<string, string?> Tools, bool OllamaRunning, List<string> OllamaModels)
+{
+    /// <summary>The card sizes are judged against (the user's choice, or the biggest discrete one).</summary>
+    public GpuInfo? Gpu => Core.Gpus.Pick(Gpus, ModelSettings.LoadGpu());
+    public string? GpuName => Gpu?.Name;
+    /// <summary>Integrated graphics share system memory, so they count as no dedicated VRAM.</summary>
+    public double VramGb => Gpu is { Integrated: false } g ? g.VramGb : 0;
+}
 
 public static class Detector
 {
@@ -17,7 +24,11 @@ public static class Detector
         var exts = OperatingSystem.IsWindows()
             ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries)
             : new[] { "" };
-        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        // include what installers added after this program started
+        if (OperatingSystem.IsWindows())
+            path += ";" + Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) + ";" + Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User);
+        var dirs = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Distinct();
         foreach (var d in dirs)
             foreach (var e in exts.Prepend(""))
             {
@@ -37,21 +48,8 @@ public static class Detector
         var apple = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) && RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
         var ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024.0 / 1024 / 1024;
 
-        string? gpu = null; double vram = 0;
-        if (Which("nvidia-smi") is { } smi)
-        {
-            var (code, outp) = await ProcessRunner.RunAsync(smi, new[] { "--query-gpu=name,memory.total", "--format=csv,noheader,nounits" });
-            if (code == 0)
-            {
-                var first = outp.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Split(',');
-                if (first is { Length: >= 2 })
-                {
-                    gpu = first[0].Trim();
-                    if (double.TryParse(first[1].Trim(), out var mb)) vram = mb / 1024.0;
-                }
-            }
-        }
-        else if (apple) { gpu = "Apple Silicon (unified memory)"; vram = ram; }
+        var gpus = await Core.Gpus.DetectAsync();
+        if (apple && gpus.Count == 0) gpus.Add(new GpuInfo("apple", "Apple Silicon (unified memory)", Math.Round(ram, 1), false));
 
         var running = false; var models = new List<string>();
         try
@@ -66,7 +64,7 @@ public static class Detector
         }
         catch { }
 
-        return new EnvInfo(RuntimeInformation.OSDescription, apple, Math.Round(ram, 1), gpu, Math.Round(vram, 1), tools, running, models);
+        return new EnvInfo(RuntimeInformation.OSDescription, apple, Math.Round(ram, 1), gpus, tools, running, models);
     }
 
     public static string Describe(EnvInfo e)
@@ -74,7 +72,8 @@ public static class Detector
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"{L.T("env.os")}: {e.Os}");
         sb.AppendLine($"{L.T("env.ram")}: {e.RamGb} GB");
-        sb.AppendLine($"{L.T("env.gpu")}: {(e.GpuName == null ? L.T("env.none") : $"{e.GpuName} ({e.VramGb} GB)")}");
+        if (e.Gpus.Count == 0) sb.AppendLine($"{L.T("env.gpu")}: {L.T("env.none")}");
+        foreach (var g in e.Gpus) sb.AppendLine($"{L.T("env.gpu")} {(g.CudaIndex?.ToString() ?? "-")}: {g.Label}{(g.Key == e.Gpu?.Key ? "  *" : "")}");
         foreach (var (n, p) in e.Tools)
             sb.AppendLine($"  {n,-8} {(p == null ? "✗ " + L.T("env.missing") : "✓ " + p)}");
         sb.AppendLine($"{L.T("env.ollama.run")}: {(e.OllamaRunning ? L.T("env.running") : L.T("env.stopped"))}");

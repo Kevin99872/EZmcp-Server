@@ -10,9 +10,9 @@ using EZmcpServer.Core;
 
 namespace EZmcpServer.App;
 
-public enum PageKind { Quick, Image, Text, Custom, Models, Optimize, Detect, Theme, Language }
+public enum PageKind { Quick, Image, Text, Custom, Models, Optimize, Detect, Theme, Language, Browse, Params, Install, Agents, Monitor }
 
-public class MainWindow : Window
+public partial class MainWindow : Window
 {
     readonly TransitioningContentControl _host = new();
     readonly Dictionary<PageKind, Button> _nav = new();
@@ -98,6 +98,11 @@ public class MainWindow : Window
             PageKind.Text => BuildBuild(L.T("menu.text"), L.T("text.desc"), null, Catalog.ByType("text")),
             PageKind.Custom => BuildBuild(L.T("menu.custom"), L.T("custom.desc"), null, Catalog.All(), allowPath: true),
             PageKind.Models => BuildModels(),
+            PageKind.Browse => BuildBrowse(),
+            PageKind.Params => BuildParams(),
+            PageKind.Install => BuildInstall(),
+            PageKind.Agents => BuildAgents(),
+            PageKind.Monitor => BuildMonitor(),
             PageKind.Optimize => BuildOptimize(),
             PageKind.Theme => BuildTheme(),
             PageKind.Language => BuildLanguage(),
@@ -133,11 +138,16 @@ public class MainWindow : Window
         nav.Children.Add(Nav(L.T("menu.custom"), PageKind.Custom, sub: true));
         nav.Children.Add(Group(L.T("nav.tools")));
         nav.Children.Add(Nav(L.T("menu.models"), PageKind.Models));
+        nav.Children.Add(Nav(L.T("menu.hub"), PageKind.Browse));
+        nav.Children.Add(Nav(L.T("menu.params"), PageKind.Params));
+        nav.Children.Add(Nav(L.T("menu.agents"), PageKind.Agents));
+        nav.Children.Add(Nav(L.T("menu.monitor"), PageKind.Monitor));
         nav.Children.Add(Nav(L.T("menu.optimize"), PageKind.Optimize));
         nav.Children.Add(Nav(L.T("menu.detect"), PageKind.Detect));
         nav.Children.Add(Group(L.T("nav.settings")));
         nav.Children.Add(Nav(L.T("menu.theme"), PageKind.Theme, sub: true));
         nav.Children.Add(Nav(L.T("menu.language"), PageKind.Language, sub: true));
+        nav.Children.Add(Nav(L.T("menu.install"), PageKind.Install, sub: true));
         foreach (var (kind, b) in _nav) b.Classes.Set("active", kind == _page);
 
         var dock = new DockPanel { LastChildFill = true };
@@ -320,9 +330,15 @@ public class MainWindow : Window
         return wrap;
     }
 
-    Control EnvCard() => Card(L.T("sec.env"), "help.env",
-        EnvChips(),
-        Muted($"{L.T("env.gpu")}: {(_env?.GpuName == null ? L.T("env.none") : $"{_env.GpuName} ({_env.VramGb} GB)")}   ·   {L.T("env.ram")}: {_env?.RamGb} GB"));
+    Control EnvCard()
+    {
+        var all = _env == null ? L.T("log.running") : _env.Gpus.Count == 0 ? L.T("env.none") : string.Join("\n", _env.Gpus.Select(g => g.Label));
+        var items = new List<Control> { EnvChips(), Muted($"{L.T("env.gpu")}:\n{all}\n{L.T("env.ram")}: {_env?.RamGb} GB") };
+        // build pages and the hub have their own picker next to the framework
+        if (_page is PageKind.Models or PageKind.Optimize or PageKind.Detect)
+            items.Add(GpuPicker(() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Show(_page, false))));
+        return Card(L.T("sec.env"), "help.env", items.ToArray());
+    }
 
     // ------------------------------------------------------------ build pages
     Control BuildBuild(string title, string desc, string? helpKey, List<McpServerDef> servers, bool quick = false, bool allowPath = false)
@@ -393,7 +409,8 @@ public class MainWindow : Window
         };
         var runCard = Card(L.T("sec.run"), "help.run", btn, progress, log);
 
-        return Page(title, desc, helpKey, EnvCard(), target, methodCard, serversCard, runCard);
+        var frameworkCard = FrameworkCard(_page switch { PageKind.Image => "text-to-image", PageKind.Text => "text-generation", _ => null });
+        return Page(title, desc, helpKey, EnvCard(), target, frameworkCard, methodCard, serversCard, runCard);
     }
 
     // ------------------------------------------------------------ models page
@@ -450,7 +467,7 @@ public class MainWindow : Window
         };
         var auto = new Button { Content = L.T("btn.autopick") }; auto.Classes.Add("ghost");
         auto.Click += (_, _) => { ModelSettings.Save(null); Show(PageKind.Models, animate: false); };
-        var pull = new Button { Content = L.T("btn.pull"), IsEnabled = env.Tools["ollama"] != null }; pull.Classes.Add("ghost");
+        var pull = new Button { Content = L.T("btn.pull"), IsEnabled = env.Tools["ollama"] != null && Frameworks.Current.Id == "ollama" }; pull.Classes.Add("ghost");
         pull.Click += async (_, _) =>
         {
             var tag = Selected()?.Tag ?? eff;

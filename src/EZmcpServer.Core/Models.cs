@@ -13,22 +13,39 @@ public static class ModelSettings
 {
     static string FilePath => Path.Combine(Settings.Dir, "models.json");
 
-    public static string? Load()
+    static string Key(string? framework) => framework is null or "ollama" ? "default" : framework;
+
+    /// <summary>One default per framework, so switching never hands a GGUF tag to an MLX runtime.</summary>
+    public static string? Load() => Read().GetValueOrDefault(Key(LoadFramework()));
+    public static string? LoadFramework() => Read().GetValueOrDefault("framework");
+    public static void Save(string? tag) => Write(Key(LoadFramework()), tag);
+    public static void SaveFramework(string id) => Write("framework", id);
+    /// <summary>Pick a model and the framework it belongs to in one step.</summary>
+    public static void Save(string tag, string framework) { SaveFramework(framework); Write(Key(framework), tag); }
+
+    public static string? LoadLocal(string modelRef) => Read().GetValueOrDefault("file:" + modelRef);
+    public static void SaveLocal(string modelRef, string path) => Write("file:" + modelRef, path);
+    public static string? LoadGpu() => Read().GetValueOrDefault("gpu");
+    public static void SaveGpu(string? key) => Write("gpu", key);
+    public static string? LoadStrataGpus() => Read().GetValueOrDefault("strataGpus");
+    public static void SaveStrataGpus(IEnumerable<int> indices) => Write("strataGpus", string.Join(",", indices));
+
+    static Dictionary<string, string?> Read()
     {
         try
         {
-            if (!File.Exists(FilePath)) return null;
-            using var doc = JsonDocument.Parse(File.ReadAllText(FilePath));
-            return doc.RootElement.TryGetProperty("default", out var p) && p.ValueKind == JsonValueKind.String
-                ? p.GetString() : null;
+            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Dictionary<string, string?>>(File.ReadAllText(FilePath)) ?? new();
         }
-        catch { return null; }
+        catch { }
+        return new();
     }
 
-    public static void Save(string? tag)
+    static void Write(string key, string? value)
     {
+        var all = Read();
+        all[key] = value;
         Directory.CreateDirectory(Settings.Dir);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(new { @default = tag }));
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(all));
     }
 }
 

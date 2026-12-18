@@ -151,9 +151,9 @@ public static class L
         ["nav.theme"] = ("主題色", "Theme"),
         ["nav.motion"] = ("動態效果", "Animations"),
         ["sec.target"] = ("① 目標", "① Target"),
-        ["sec.method"] = ("② 安裝方式", "② Install method"),
-        ["sec.servers"] = ("③ 伺服器", "③ Servers"),
-        ["sec.run"] = ("④ 執行", "④ Run"),
+        ["sec.method"] = ("③ 安裝方式", "③ Install method"),
+        ["sec.servers"] = ("④ 伺服器", "④ Servers"),
+        ["sec.run"] = ("⑤ 執行", "⑤ Run"),
         ["nav.settings"] = ("設定", "Settings"),
         ["menu.theme"] = ("主題", "Theme"),
         ["menu.language"] = ("語言", "Language"),
@@ -166,6 +166,141 @@ public static class L
                          "Applies to every label in the GUI and CLI (中文 / English) and is saved to ~/.ezmcp/settings.json."),
         ["help.motion2"] = ("關閉後背景漸層不再流動、頁面切換不再有淡入淡出，較省電也較不分心。",
                             "When off, the background gradient stops flowing and pages switch without fading; lighter on power and distraction."),
+        ["sec.framework"] = ("② 模型框架與模型", "② Model framework and model"),
+        ["lbl.framework"] = ("框架", "Framework"),
+        ["lbl.model"] = ("模型", "Model"),
+        ["help.framework"] = ("選擇用哪個本地框架跑模型。ollama 與 llama.cpp 使用 GGUF；mtplx 與 oMLX 使用 MLX（僅 Apple Silicon）。這個選擇決定模型庫列出哪種格式，目前不會寫進 MCP 用戶端設定。",
+                              "Which local runtime runs the model. ollama and llama.cpp use GGUF; mtplx and oMLX use MLX (Apple Silicon only). It decides which format the model hub lists; it is not written into the MCP client config."),
+        ["fw.apple"] = ("此框架僅支援 Apple Silicon，這台電腦無法執行。", "This framework needs Apple Silicon and cannot run on this computer."),
+        ["btn.browse"] = ("瀏覽 Hugging Face 模型", "Browse Hugging Face models"),
+        ["menu.hub"] = ("模型庫", "Model hub"),
+        ["hub.desc"] = ("直接查詢 Hugging Face 的公開 API。搜尋字詞與篩選條件會送到 huggingface.co。",
+                        "Queries the public Hugging Face API. Your search words and filters are sent to huggingface.co."),
+        ["hub.filters"] = ("分類篩選", "Filters"),
+        ["hub.results"] = ("模型", "Models"),
+        ["hub.search"] = ("搜尋模型名稱…", "Search models by name…"),
+        ["hub.filterfind"] = ("篩選此分類…", "Filter this list…"),
+        ["hub.go"] = ("搜尋", "Search"),
+        ["hub.sort"] = ("排序", "Sort"),
+        ["hub.tab.task"] = ("任務", "Tasks"),
+        ["hub.tab.library"] = ("函式庫", "Libraries"),
+        ["hub.tab.language"] = ("語言", "Languages"),
+        ["hub.tab.license"] = ("授權", "Licenses"),
+        ["hub.tab.size"] = ("參數量", "Parameters"),
+        ["hub.tab.other"] = ("其他", "Other"),
+        ["hub.active"] = ("已套用：", "Active:"),
+        ["hub.clear"] = ("清除全部", "Clear all"),
+        ["hub.more"] = ("載入更多", "Load more"),
+        ["hub.loading"] = ("查詢中…", "Loading…"),
+        ["hub.none"] = ("沒有符合的模型。", "No matching models."),
+        ["hub.error"] = ("無法連到 Hugging Face：{0}", "Could not reach Hugging Face: {0}"),
+        ["hub.nofiles"] = ("這個模型庫沒有 {0} 格式的檔案。", "This repo has no {0} files."),
+        ["hub.pick"] = ("點選模型即可在下方看到各版本與大小。", "Click a model to see its builds and sizes below it."),
+        ["hub.use"] = ("設為目前模型", "Use this model"),
+        ["hub.copy"] = ("複製指令", "Copy command"),
+        ["hub.copied"] = ("已複製指令。", "Command copied."),
+        ["hub.split"] = ("分割檔（ollama 可能無法直接拉取）", "split files (ollama may not pull these)"),
+        ["help.hubfilter"] = ("分類與 huggingface.co/models 相同。每一類選一項，再點一次取消。格式（GGUF / MLX）由上面的框架決定。",
+                              "Same categories as huggingface.co/models. One choice per category; click again to clear. The format (GGUF / MLX) follows the framework above."),
+        ["help.hubsize"] = ("Hugging Face 的參數量篩選對 GGUF 模型庫不一定準確；是否放得下請看右側各版本的實際檔案大小。",
+                            "The Hub's parameter filter is not reliable for GGUF repos; judge fit by the actual file sizes of each build."),
+        ["help.hubfiles"] = ("「適合」表示檔案大小加約 20% 放得進你的顯卡可用記憶體。",
+                             "“Fits” means file size plus ~20% is within your usable GPU memory."),
+
+        ["hub.show"] = ("顯示結果", "Show results"),
+        ["hub.any"] = ("（不限）", "(any)"),
+        ["hub.type"] = ("可直接打字篩選", "type to filter"),
+        ["fw.set"] = ("框架已設為 {0}。", "Framework set to {0}."),
+        ["fw.nopull"] = ("目前框架是 {0}，請自行執行：{1}", "The framework is {0}; run this yourself: {1}"),
+
+        ["gpu.integrated"] = ("內建", "integrated"),
+        ["gpu.pick"] = ("顯卡", "Graphics card"),
+        ["gpu.strata"] = ("Strata 顯卡", "Strata cards"),
+        ["gpu.strata.auto"] = ("不勾選 = 由 Strata 自動分配", "none ticked = Strata assigns them"),
+        ["gpu.strata.small"] = ("依 Strata 文件，8 GB 以下的顯卡與其他卡併用不受支援。", "Per Strata's docs, a card under 8 GB is not supported alongside others."),
+        ["gpu.set"] = ("顯卡已設定：{0}", "Graphics card set: {0}"),
+        ["gpu.auto"] = ("自動", "automatic"),
+        ["help.gpu"] = ("自動偵測所有顯卡。模型是否放得下以選取的卡計算；預設是顯示記憶體最大的獨立顯卡。Strata 例外：它可多卡分工，模型也不必整個放進顯示記憶體。",
+                        "All cards are detected. Model fit is judged against the selected one (default: the discrete card with most VRAM). Strata is the exception: it can split across cards and models need not fit in VRAM."),
+        ["help.stratafit"] = ("Strata 不要求模型整個放進顯示記憶體。依其文件，6 GB 顯卡即可啟動 Qwen4 模型包；其他模型需求不同，請看模型頁。",
+                              "Strata does not need the model to fit in VRAM. Per its docs a 6 GB card starts the Qwen4 packs; other models differ, so check the model page."),
+
+        ["menu.params"] = ("參數設定", "Parameters"),
+        ["params.desc"] = ("依所選框架列出可調參數。留空代表沿用框架預設；啟動指令即時產生，不會自動執行。",
+                           "Options for the chosen framework. Blank keeps the framework's default; the launch command updates live and is not run for you."),
+        ["params.options"] = ("可調參數", "Options"),
+        ["params.command"] = ("啟動指令", "Launch command"),
+        ["params.default"] = ("（預設）", "(default)"),
+        ["params.bad"] = ("{0} 的值無效，可用：{1}", "Invalid value for {0}; expected {1}"),
+        ["params.reset"] = ("全部回到預設", "Reset to defaults"),
+        ["params.apply"] = ("將 ollama 環境變數寫入使用者設定", "Write ollama variables to user environment"),
+        ["params.saved"] = ("已儲存。", "Saved."),
+        ["params.pick"] = ("選一個參數來修改", "Pick an option to change"),
+        ["help.params"] = ("參數名稱依各框架官方文件或原始碼（2026-12）。版本不同時可能有差異，請以你安裝版本的 --help 為準。",
+                           "Names follow each project's docs or source (2026-12). Versions differ, so check --help of your installed build."),
+
+        ["menu.install"] = ("安裝元件", "Components"),
+        ["inst.desc"] = ("檢查哪些工具與框架尚未安裝，由你決定要裝哪些。預設不勾選任何項目。",
+                         "See which tools and frameworks are missing and choose what to install. Nothing is pre-selected."),
+        ["inst.base"] = ("基礎工具", "Base tools"),
+        ["inst.frameworks"] = ("模型框架", "Model frameworks"),
+        ["inst.yes"] = ("已安裝", "installed"),
+        ["inst.no"] = ("未安裝", "not installed"),
+        ["inst.manual"] = ("需手動安裝", "manual install"),
+        ["inst.unsupported"] = ("此電腦不支援", "not supported here"),
+        ["inst.page"] = ("官方頁面", "Official page"),
+        ["inst.selected"] = ("下一步：安裝所選", "Next: install selected"),
+        ["inst.review"] = ("將執行以下腳本，確認後會開啟終端機視窗逐步安裝：", "This script will run in a terminal window, step by step, after you confirm:"),
+        ["inst.confirm"] = ("確認安裝", "Confirm install"),
+        ["inst.recheck"] = ("重新檢查", "Check again"),
+        ["inst.started"] = ("已開啟終端機視窗執行安裝；授權條款與權限提示請在該視窗回覆。完成後請重新開啟本程式。",
+                            "A terminal window is running the install; answer any terms or permission prompts there. Reopen this app afterwards."),
+        ["inst.done"] = ("{0} 安裝完成。", "{0} installed."),
+        ["inst.failed"] = ("{0} 安裝未完成（代碼 {1}）。", "{0} was not installed (exit code {1})."),
+        ["inst.path"] = ("新安裝的指令需重新開啟終端機或本程式後才偵測得到。", "Reopen the terminal or app so new commands are detected."),
+        ["inst.hint"] = ("此框架尚未安裝，可到「設定 > 安裝元件」選擇是否安裝。", "This framework is not installed; see Settings > Components."),
+        ["help.install"] = ("勾選要裝的項目，看過腳本後確認。Windows 用 winget 與官方下載點；vLLM / SGLang 裝在 WSL。只有你勾選並確認的項目才會執行。",
+                            "Tick items, review the script, confirm. Windows uses winget and official downloads; vLLM / SGLang go into WSL. Only what you confirm runs."),
+
+        ["inst.retry"] = ("{0} 尚未完成。可依上方訊息處理後重試，或參考 {1}", "{0} did not finish. Fix what is reported above and retry, or see {1}"),
+        ["inst.all"] = ("勾選全部缺少的項目", "Tick everything missing"),
+        ["inst.script"] = ("查看將執行的腳本", "Review the script"),
+        ["dl.button"] = ("下載模型", "Download"),
+        ["dl.confirm"] = ("確認下載", "Confirm download"),
+        ["dl.review"] = ("約 {0} GB。將執行：", "About {0} GB. This will run:"),
+        ["dl.auto"] = ("此框架會在第一次啟動時自動下載模型。", "This framework downloads the model itself on first start."),
+        ["dl.started"] = ("已開啟終端機視窗下載；中斷後再按一次可續傳。", "A terminal window is downloading; press again to resume if interrupted."),
+
+        ["menu.agents"] = ("代理工具", "Agent tools"),
+        ["menu.monitor"] = ("資源監看", "Monitor"),
+        ["agent.desc"] = ("讓 OpenCode、Hermes、Aider 連到本機模型伺服器。先預覽設定檔，按下寫入才會放到定位（原檔自動備份）。",
+                          "Point OpenCode, Hermes or Aider at the local model server. Preview first; nothing is placed until you write it (the old file is backed up)."),
+        ["agent.target"] = ("目標工具與端點", "Tool and endpoint"),
+        ["agent.tool"] = ("工具", "Tool"),
+        ["agent.url"] = ("API 位址", "API base URL"),
+        ["agent.context"] = ("上下文長度", "Context length"),
+        ["agent.file"] = ("設定檔", "Config file"),
+        ["agent.preview"] = ("預覽設定檔", "Preview"),
+        ["agent.write"] = ("寫入並建立啟動腳本", "Write and create start script"),
+        ["agent.install"] = ("安裝這些工具", "Install these tools"),
+        ["agent.new"] = ("將建立：{0}", "Will create: {0}"),
+        ["agent.merge"] = ("將合併到現有檔案（先備份）：{0}", "Will merge into the existing file (backed up first): {0}"),
+        ["agent.done"] = ("已寫入 {0}\n啟動腳本：{1}", "Wrote {0}\nStart script: {1}"),
+        ["agent.backup"] = ("備份：{0}", "Backup: {0}"),
+        ["agent.badendpoint"] = ("API 位址或模型名稱無效；請先選擇模型。", "Invalid API URL or model name; pick a model first."),
+        ["agent.jsonc"] = ("偵測到 opencode.jsonc（可能含註解），為避免覆寫請手動合併。", "Found opencode.jsonc (may hold comments); merge by hand to avoid losing them."),
+        ["agent.unreadable"] = ("無法解析現有設定檔，未做任何變更：{0}", "Could not parse the existing file; nothing changed: {0}"),
+        ["agent.yaml"] = ("現有設定的 {0} 寫法無法安全合併，未做任何變更。", "The existing {0} entry cannot be merged safely; nothing changed."),
+        ["mon.desc"] = ("每 2 秒更新一次，只讀取不變更任何東西。", "Refreshes every 2 seconds; read-only."),
+        ["mon.system"] = ("系統", "System"),
+        ["mon.running"] = ("執行中的模型與程序", "Running models and processes"),
+        ["mon.none"] = ("目前沒有偵測到模型相關程序。", "No model processes detected."),
+        ["mon.nogpu"] = ("沒有可讀取的 NVIDIA 顯卡資訊。", "No NVIDIA readings available."),
+        ["mon.quit"] = ("按任意鍵返回", "Press any key to return"),
+        ["help.agents"] = ("端點依目前框架的預設埠號與你的參數推得，可自行修改。", "The endpoint follows the framework's default port and your options; edit as needed."),
+        ["help.context"] = ("代理工具需要較大的上下文；Hermes 文件要求至少 64000。", "Agents need a large context; Hermes documents a 64000 minimum."),
+        ["help.monitor"] = ("使用 nvidia-smi 讀取；AMD / Intel 顯卡暫不顯示即時用量。", "Read through nvidia-smi; live AMD / Intel usage is not shown."),
+
         ["sec.actions"] = ("操作", "Actions"),
         ["sec.env"] = ("環境", "Environment"),
         ["sec.models"] = ("模型清單", "Model list"),
@@ -244,6 +379,16 @@ public static class L
   optimize            顯示 ollama 優化建議，--apply 套用
   installed           顯示設定檔內已安裝的伺服器
   remove <id>         從設定檔移除伺服器
+  framework [id]      顯示 / 設定模型框架 (ollama llamacpp vllm sglang lmstudio koboldcpp strata mlxlm mtplx omlx)
+  gpu [n|auto]        列出 / 選擇顯卡（Strata 可用 0,1）
+  params [名稱 值]    列出 / 設定目前框架的參數（值給 - 清除，params reset 全清）
+  command             顯示目前的啟動指令
+  monitor [--once]    即時資源監看
+  agent <opencode|hermes|aider>  寫入代理工具設定（--dry-run 只預覽）
+  install [id|all]    列出缺少的元件 / 以腳本安裝（會先確認，--dry-run 只顯示腳本）
+  download <repo> [量化]  下載目前框架要用的模型（會先確認）
+  search [文字]       搜尋 Hugging Face  --task --library --language --license --params --sort
+  files <repo>        列出模型版本、大小與執行指令
   lang zh|en          設定語言
   theme [name]        顯示 / 設定主題色 (ocean violet emerald sunset)
   dashboard           顯示終端機儀表板（不互動）
@@ -269,6 +414,16 @@ Usage: ezmcp [command] [options]
   optimize            show ollama tuning, --apply to apply
   installed           show servers already in the config
   remove <id>         remove a server from the config
+  framework [id]      show / set the model framework (ollama llamacpp vllm sglang lmstudio koboldcpp strata mlxlm mtplx omlx)
+  gpu [n|auto]        list / choose graphics cards (Strata accepts 0,1)
+  params [name value] list / set framework options (- clears, params reset clears all)
+  command             print the launch command
+  monitor [--once]    live resource monitor
+  agent <opencode|hermes|aider>  write agent config (--dry-run previews)
+  install [id|all]    list components / install by script (asks first; --dry-run only shows it)
+  download <repo> [quant] download a model for the current framework (asks first)
+  search [text]       search Hugging Face  --task --library --language --license --params --sort
+  files <repo>        list builds, sizes and run commands
   lang zh|en          set language
   theme [name]        show / set the theme (ocean violet emerald sunset)
   dashboard           print the terminal dashboard (non-interactive)

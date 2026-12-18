@@ -104,5 +104,20 @@
     <Style Selector="Button.primary:pressed"><Setter Property="Opacity" Value="0.7" /></Style>
     <Style Selector="Button.primary:disabled"><Setter Property="Opacity" Value="0.4" /></Style>
     <Style Selector="Button.ghost"><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="16,9" /></Style>
+    <!-- ===== model hub: pill filters and result rows ===== -->
+    <Style Selector="Button.chip">
+      <Setter Property="Background" Value="#1AFFFFFF" /><Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="11,4" /><Setter Property="Margin" Value="0,0,6,6" /><Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#40FFFFFF" /></Style>
+    <Style Selector="Button.chip.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></Style>
+    <Style Selector="Button.chip.on"><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.row">
+      <Setter Property="Background" Value="#10FFFFFF" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="12,8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.row:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#28FFFFFF" /></Style>
+    <Style Selector="Button.row.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="#22FFFFFF" /></Style>
   </Application.Styles>
 </Application>

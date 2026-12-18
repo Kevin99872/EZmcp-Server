@@ -7,7 +7,7 @@ namespace EZmcpServer.Cli;
 /// <summary>Terminal "desktop" UI: themed panels, gradient title, arrow-key menus. Mirrors the GUI sidebar.</summary>
 public static class Tui
 {
-    enum Act { Quick, Image, Text, Custom, Models, Optimize, Detect, Lang, Theme, Exit }
+    enum Act { Quick, Image, Text, Custom, Models, Optimize, Detect, Lang, Theme, Hub, Gpu, Params, Install, Agents, Monitor, Exit }
     record Item(Act Act, string Label);
 
     static ThemeDef Th => Themes.Current;
@@ -67,10 +67,12 @@ public static class Tui
 
     public static void Dashboard(EnvInfo e)
     {
-        var gpu = e.GpuName == null ? L.T("env.none") : $"{e.GpuName} ({e.VramGb} GB)";
+        var strata = Frameworks.Current.Id == "strata" ? Gpus.StrataSelection(e.Gpus) : new();
+        var gpu = e.Gpus.Count == 0 ? L.T("env.none") : string.Join("\n", e.Gpus.Select(g =>
+            ((Frameworks.Current.Id == "strata" ? strata.Contains(g.CudaIndex ?? -1) : g.Key == e.Gpu?.Key) ? "* " : "  ") + g.Label));
         var env = new Rows(
             new Markup(Chips(e)),
-            new Markup($"[grey]{L.T("env.gpu")}:[/] {Markup.Escape(gpu)}   [grey]{L.T("env.ram")}:[/] {e.RamGb} GB"));
+            new Markup($"[grey]{L.T("env.gpu")}:[/]\n{Markup.Escape(gpu)}\n[grey]{L.T("env.ram")}:[/] {e.RamGb} GB"));
 
         var (gb, basis) = ModelAdvisor.Budget(e);
         var (eff, isAuto) = ModelAdvisor.Effective(e);
@@ -102,7 +104,7 @@ public static class Tui
 
             var prompt = new SelectionPrompt<Item>()
                 .Title($"[bold]{Markup.Escape(L.T("menu.choose"))}[/]  [grey]{Markup.Escape(L.T("tui.hint.menu"))}[/]")
-                .PageSize(16).WrapAround()
+                .PageSize(24).WrapAround()
                 .Mode(SelectionMode.Leaf)
                 .HighlightStyle(new Style(Color.Black, Ca, Decoration.Bold))
                 .UseConverter(i => Markup.Escape(i.Label))
@@ -116,6 +118,11 @@ public static class Tui
                 .AddChoiceGroup(new Item(Act.Exit, L.T("nav.tools")), new[]
                 {
                     new Item(Act.Models, L.T("menu.models")),
+                    new Item(Act.Hub, L.T("menu.hub")),
+                    new Item(Act.Gpu, L.T("gpu.pick")),
+                    new Item(Act.Params, L.T("menu.params")),
+                    new Item(Act.Agents, L.T("menu.agents")),
+                    new Item(Act.Monitor, L.T("menu.monitor")),
                     new Item(Act.Optimize, L.T("menu.optimize")),
                     new Item(Act.Detect, L.T("menu.detect")),
                 })
@@ -123,6 +130,7 @@ public static class Tui
                 {
                     new Item(Act.Theme, L.T("nav.settings") + " > " + L.T("menu.theme")),
                     new Item(Act.Lang, L.T("nav.settings") + " > " + L.T("menu.language")),
+                    new Item(Act.Install, L.T("nav.settings") + " > " + L.T("menu.install")),
                 })
                 .AddChoices(new Item(Act.Exit, L.T("menu.exit")));
 
@@ -133,10 +141,16 @@ public static class Tui
                 case Act.Text: await BuildFlow(L.T("menu.text"), Catalog.ByType("text"), false, env); break;
                 case Act.Custom: await BuildFlow(L.T("menu.custom"), Catalog.All(), false, env, allowPath: true); break;
                 case Act.Models: env = await ModelsFlow(env); break;
+                case Act.Hub: await HubFlow(env); break;
+                case Act.Gpu: AnsiConsole.Clear(); Banner(L.T("gpu.pick")); GpuFlow(env); break;
                 case Act.Optimize: OptimizeFlow(env); break;
                 case Act.Detect: env = await Scan(); AnsiConsole.Clear(); Banner(L.T("menu.detect")); Dashboard(env); Pause(); break;
                 case Act.Lang: LangFlow(); break;
                 case Act.Theme: ThemeFlow(); break;
+                case Act.Params: ParamsFlow(env); break;
+                case Act.Install: await InstallFlow(); env = await Scan(); break;
+                case Act.Agents: AgentFlow(env); break;
+                case Act.Monitor: await MonitorFlow(); break;
                 default: return 0;
             }
         }
@@ -177,7 +191,21 @@ public static class Tui
         string? custom = null;
         if (client.T == ClientTarget.Custom) custom = AnsiConsole.Ask<string>(Markup.Escape(L.T("lbl.path")) + ":");
 
-        // 2 method + dry run
+        // 2 framework and model
+        AnsiConsole.WriteLine(); PrintHint("help.framework");
+        var fw = AnsiConsole.Prompt(Menu(L.T("lbl.framework"), "help.framework", CurrentFirst(), f => f.AppleOnly ? f.Name + "  (Apple Silicon)" : f.Name).PageSize(14));
+        ModelSettings.SaveFramework(fw.Id);
+        if (Installers.Find(fw.Id) is { Installed: false, Unsupported: false }) AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("inst.hint"))}[/]");
+        AnsiConsole.WriteLine(); GpuFlow(env);
+        if (fw.AppleOnly && !env.IsAppleSilicon) AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("fw.apple"))}[/]");
+        AnsiConsole.MarkupLine($"[grey]{Markup.Escape(L.T("lbl.model"))}:[/] {Markup.Escape(ModelSettings.Load() ?? L.T("models.auto"))}");
+        if (AnsiConsole.Confirm(Markup.Escape(L.T("btn.browse") + "?"), false))
+        {
+            await HubFlow(env, title == L.T("menu.t2i") ? "text-to-image" : title == L.T("menu.text") ? "text-generation" : null);
+            AnsiConsole.Clear(); Banner(title);
+        }
+
+        // 3 method + dry run
         string? method = null;
         if (!quick)
         {
@@ -195,6 +223,7 @@ public static class Tui
         else
         {
             AnsiConsole.WriteLine(); PrintHint("help.servers");
+            var catalog = Catalog.All();              // one list: Select() matches by instance
             var multi = new MultiSelectionPrompt<McpServerDef>()
                 .Title($"[bold]{Markup.Escape(L.T("sec.servers"))}[/]  [grey]{Markup.Escape(L.T("tui.hint.multi"))}[/]")
                 .NotRequired().PageSize(12)
@@ -230,6 +259,332 @@ public static class Tui
 
         AnsiConsole.WriteLine();
         AnsiConsole.Write(Block(L.T("lbl.log"), new Rows(logs.Select(l => (IRenderable)new Text(l)))));
+        Pause();
+    }
+
+    static async Task InstallFlow()
+    {
+        AnsiConsole.Clear();
+        Banner(L.T("menu.install"));
+        PrintHint("help.install");
+
+        var table = new Table().Border(TableBorder.Rounded).BorderColor(Ca).AddColumn("id").AddColumn("").AddColumn("");
+        foreach (var c in Installers.All)
+            table.AddRow(new Text(c.Id), new Markup(c.Installed ? $"[green]{Markup.Escape(c.Status)}[/]" : $"[yellow]{Markup.Escape(c.Status)}[/]"),
+                new Markup($"[grey]{Markup.Escape(c.Installed || c.Unsupported ? "" : c.Guide)}[/]"));
+        AnsiConsole.Write(table);
+
+        var missing = Installers.Missing;
+        if (missing.Count == 0) { AnsiConsole.MarkupLine($"[grey]{Markup.Escape(L.T("log.nothing"))}[/]"); Pause(); return; }
+
+        // nothing is ticked in advance
+        var picked = AnsiConsole.Prompt(new MultiSelectionPrompt<Component>()
+            .Title($"[bold]{Markup.Escape(L.T("inst.selected"))}[/]  [grey]{Markup.Escape(L.T("tui.hint.multi"))}[/]")
+            .NotRequired().PageSize(14)
+            .HighlightStyle(new Style(Color.Black, Ca, Decoration.Bold))
+            .UseConverter(c => Markup.Escape(c.Name))
+            .AddChoices(missing));
+        if (picked.Count == 0) return;
+
+        var script = Installers.Script(picked.OrderBy(Installers.All.IndexOf).ToList());
+        AnsiConsole.Write(Block(L.T("inst.script"), new Text(script)));
+        if (!AnsiConsole.Confirm(Markup.Escape(L.T("inst.confirm") + "?"), false)) return;
+        await Scripts.RunHereAsync("install", script);
+        Pause();
+    }
+
+    static void AgentFlow(EnvInfo env)
+    {
+        AnsiConsole.Clear();
+        Banner(L.T("menu.agents"));
+        PrintHint("help.agents");
+        var agent = AnsiConsole.Prompt(Menu(L.T("agent.tool"), "", Agents.All, a => a.Name));
+        var ep = Agents.DefaultEndpoint(Frameworks.Current);
+        string Ask(string label, string value)
+        {
+            var prompt = new TextPrompt<string>(Markup.Escape(label) + ":").AllowEmpty();
+            if (value.Length > 0) prompt.DefaultValue(value);
+            return AnsiConsole.Prompt(prompt).Trim();
+        }
+        var url = Ask(L.T("agent.url"), ep.BaseUrl);
+        var model = Ask(L.T("lbl.model"), ep.Model);
+        PrintHint("help.context");
+        var context = Ask(L.T("agent.context"), ep.Context?.ToString() ?? "");
+
+        var servers = new List<McpServerDef>();
+        if (agent.SupportsMcp)
+        {
+            var catalog = Catalog.All();              // one list: Select() matches by instance
+            var multi = new MultiSelectionPrompt<McpServerDef>()
+                .Title($"[bold]{Markup.Escape(L.T("sec.servers"))}[/]  [grey]{Markup.Escape(L.T("tui.hint.multi"))}[/]")
+                .NotRequired().PageSize(12).HighlightStyle(new Style(Color.Black, Ca, Decoration.Bold))
+                .UseConverter(s => Markup.Escape($"{s.Name}  ({s.Id})")).AddChoices(catalog);
+            foreach (var s in catalog.Where(s => s.Verified && s.Recommended)) multi.Select(s);
+            servers = AnsiConsole.Prompt(multi);
+        }
+
+        try
+        {
+            var endpoint = new Endpoint(url, model, int.TryParse(context, out var n) && n > 0 ? n : null);
+            var plan = Agents.Plan(agent, endpoint, servers, env);
+            AnsiConsole.Write(Block(L.T("agent.file"), new Text(plan.Preview)));
+            AnsiConsole.WriteLine(L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path));
+            if (AnsiConsole.Confirm(Markup.Escape(L.T("agent.write") + "?"), false))
+            {
+                var backup = Agents.Apply(plan);
+                AnsiConsole.WriteLine(L.T("agent.done", plan.Path, Agents.WriteStartScript(agent, Frameworks.Current, env.Gpu, endpoint)));
+                if (backup != null) AnsiConsole.WriteLine(L.T("agent.backup", backup));
+            }
+        }
+        catch (Exception ex) { AnsiConsole.MarkupLine($"[red]{Markup.Escape(ex.Message)}[/]"); }
+        Pause();
+    }
+
+    /// <summary>Refreshes in place until a key is pressed (once, when the console cannot take keys).</summary>
+    public static async Task MonitorFlow(bool once = false)
+    {
+        var monitor = new ResourceMonitor();
+        await monitor.SampleAsync();                    // first CPU reading needs something to compare with
+        await Task.Delay(700);
+        once |= Console.IsInputRedirected;
+        if (once) { AnsiConsole.Write(MonitorView(await monitor.SampleAsync())); return; }
+        AnsiConsole.Clear();
+        Banner(L.T("menu.monitor"));
+        await AnsiConsole.Live(new Text("...")).StartAsync(async live =>
+        {
+            while (!Console.KeyAvailable)
+            {
+                live.UpdateTarget(new Rows(MonitorView(await monitor.SampleAsync()), new Markup($"[grey]{Markup.Escape(L.T("mon.quit"))}[/]")));
+                for (var i = 0; i < 20 && !Console.KeyAvailable; i++) await Task.Delay(100);
+            }
+        });
+        Console.ReadKey(true);
+    }
+
+    static IRenderable MonitorView(Sample s)
+    {
+        static string Meter(double value, double max)
+        {
+            var filled = max <= 0 ? 0 : (int)Math.Round(Math.Clamp(value / max, 0, 1) * 20);
+            return new string('#', filled) + new string('.', 20 - filled);
+        }
+        var table = new Table().Border(TableBorder.Rounded).BorderColor(Ca).AddColumn("").AddColumn(new TableColumn("").NoWrap()).AddColumn("");
+        void Row(string name, double value, double max, string text) => table.AddRow(new Text(name), new Text(Meter(value, max), Accent), new Text(text));
+        Row("CPU", s.CpuPct ?? 0, 100, $"{s.CpuPct ?? 0}%");
+        Row("RAM", s.RamUsedGb, s.RamTotalGb, $"{s.RamUsedGb} / {s.RamTotalGb} GB");
+        foreach (var g in s.Gpus)
+        {
+            Row($"GPU {g.Index} {g.Name.Replace("NVIDIA GeForce ", "")}", g.UsePct, 100, $"{g.UsePct}%" + (g.TempC is { } t ? $"  {t} C" : "") + (g.PowerW is { } w ? $"  {w:0} W" : ""));
+            Row("    VRAM", g.MemUsedGb, g.MemTotalGb, $"{g.MemUsedGb} / {g.MemTotalGb} GB");
+        }
+        var lines = s.Loaded.Select(m => "ollama: " + m).Concat(s.Processes.Select(p => $"{p.Name} (PID {p.Pid})  {p.MemGb} GB")).ToList();
+        return new Rows(table, new Text(lines.Count == 0 ? L.T("mon.none") : string.Join("\n", lines)));
+    }
+
+    static void ParamsFlow(EnvInfo env)
+    {
+        while (true)
+        {
+            var fw = Frameworks.Current;
+            var values = Parameters.Load(fw);
+            AnsiConsole.Clear();
+            Banner(L.T("menu.params"));
+            AnsiConsole.Write(Block($"{L.T("params.command")} - {fw.Name}", new Text(Launch.Build(fw, card: env.Gpu)), "help.params"));
+
+            // Id: null = option row, otherwise an action
+            var rows = Parameters.For(fw).Select(p => (Id: (string?)null, P: (Param?)p)).ToList();
+            rows.Add(("framework", null));
+            rows.Add(("reset", null));
+            if (fw.Id == "ollama") rows.Add(("apply", null));
+            rows.Add(("back", null));
+            var row = AnsiConsole.Prompt(Menu(L.T("params.pick"), "", rows, r => r.Id switch
+            {
+                "framework" => $"{L.T("lbl.framework")}: {fw.Name}",
+                "reset" => L.T("params.reset"),
+                "apply" => L.T("params.apply"),
+                "back" => L.T("menu.back"),
+                _ => $"{r.P!.Key,-28} {values.GetValueOrDefault(r.P.Key) ?? L.T("params.default")}",
+            }).PageSize(14).EnableSearch());
+
+            switch (row.Id)
+            {
+                case "back": return;
+                case "framework": ModelSettings.SaveFramework(AnsiConsole.Prompt(Menu(L.T("lbl.framework"), "", CurrentFirst(), f => f.Name).PageSize(14)).Id); continue;
+                case "reset": Parameters.Reset(fw); continue;
+                case "apply":
+                    var list = Launch.OllamaEnv();
+                    if (list.Count > 0 && AnsiConsole.Confirm(Markup.Escape(L.T("params.apply") + "?"), false))
+                        foreach (var m in Optimizer.Apply(list)) AnsiConsole.WriteLine(m);
+                    Pause();
+                    continue;
+            }
+
+            var p = row.P!;
+            AnsiConsole.MarkupLine($"[bold]{Markup.Escape(p.Key)}[/]  [grey]{Markup.Escape(p.Help)}[/]");
+            if (p.Kind is ParamKind.Choice or ParamKind.Switch)
+            {
+                var items = (p.Choices ?? new[] { "on" }).Prepend(L.T("params.default"));
+                var v = AnsiConsole.Prompt(Menu(p.Key, "", items, x => x));
+                Parameters.Set(fw, p, v == L.T("params.default") ? null : v);
+            }
+            else
+            {
+                var v = AnsiConsole.Prompt(new TextPrompt<string>($"{Markup.Escape(p.Hint)}  [grey]Enter = {Markup.Escape(L.T("params.default"))}[/]:").AllowEmpty());
+                if (!Parameters.Set(fw, p, v)) { AnsiConsole.MarkupLine($"[red]{Markup.Escape(L.T("params.bad", p.Key, p.Hint))}[/]"); Pause(); }
+            }
+        }
+    }
+
+    /// <summary>Single card everywhere; Strata takes any number of them (none = Strata decides).</summary>
+    static void GpuFlow(EnvInfo env)
+    {
+        if (env.Gpus.Count == 0) { AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("env.none"))}[/]"); Pause(); return; }
+        PrintHint("help.gpu");
+        var nvidia = env.Gpus.Where(g => g.Nvidia).ToList();
+        if (Frameworks.Current.Id == "strata" && nvidia.Count > 0)
+        {
+            var prompt = new MultiSelectionPrompt<GpuInfo>()
+                .Title($"[bold]{Markup.Escape(L.T("gpu.strata"))}[/]  [grey]{Markup.Escape(L.T("tui.hint.multi"))} / {Markup.Escape(L.T("gpu.strata.auto"))}[/]")
+                .NotRequired().HighlightStyle(new Style(Color.Black, Ca, Decoration.Bold))
+                .UseConverter(g => Markup.Escape($"{g.CudaIndex}: {g.Label}"))
+                .AddChoices(nvidia);
+            var saved = Gpus.StrataSelection(env.Gpus);
+            foreach (var g in nvidia.Where(g => saved.Contains(g.CudaIndex!.Value))) prompt.Select(g);
+            var chosen = AnsiConsole.Prompt(prompt);
+            ModelSettings.SaveStrataGpus(chosen.Select(g => g.CudaIndex!.Value).OrderBy(i => i));
+            if (chosen.Count > 1 && chosen.Any(g => g.VramGb < 8)) { AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("gpu.strata.small"))}[/]"); Pause(); }
+            return;
+        }
+        var ordered = env.Gpus.OrderByDescending(g => g.Key == env.Gpu?.Key);
+        ModelSettings.SaveGpu(AnsiConsole.Prompt(Menu(L.T("gpu.pick"), "", ordered, g => g.Label)).Key);
+    }
+
+    /// <summary>Spectre highlights the first entry, so put the saved framework there.</summary>
+    static IEnumerable<Framework> CurrentFirst() => Frameworks.All.OrderByDescending(f => f.Id == Frameworks.Current.Id);
+
+    // ------------------------------------------------------------ model hub (huggingface.co/models)
+    static async Task HubFlow(EnvInfo env, string? task = null)
+    {
+        var q = new HfQuery { Task = task ?? "text-generation", Limit = 15 };
+        while (true)
+        {
+            var fw = Frameworks.Current;
+            q.Format = fw.HfFilter;
+            AnsiConsole.Clear();
+            Banner(L.T("menu.hub"));
+            AnsiConsole.MarkupLine($"[grey]{Markup.Escape(L.T("hub.desc"))}[/]");
+
+            var rows = new (string Id, string Label, string? Value)[]
+            {
+                ("show", L.T("hub.show"), null),
+                ("search", L.T("hub.go"), q.Search),
+                ("framework", L.T("lbl.framework"), fw.Name),
+                ("task", L.T("hub.tab.task"), q.Task),
+                ("library", L.T("hub.tab.library"), q.Library),
+                ("language", L.T("hub.tab.language"), q.Language),
+                ("license", L.T("hub.tab.license"), q.License),
+                ("size", L.T("hub.tab.size"), HuggingFace.Sizes.FirstOrDefault(x => x.Value == q.Size).Label),
+                ("other", L.T("hub.tab.other"), q.Other),
+                ("sort", L.T("hub.sort"), HuggingFace.SortName(q.Sort)),
+                ("back", L.T("menu.back"), null),
+            };
+            var row = AnsiConsole.Prompt(Menu(L.T("hub.filters"), "help.hubfilter", rows,
+                r => r.Id is "show" or "back" ? r.Label : $"{r.Label}: {r.Value ?? L.T("hub.any")}").PageSize(14));
+
+            switch (row.Id)
+            {
+                case "back": return;
+                case "show": await HubResults(env, q); break;
+                case "search":
+                    q.Search = AnsiConsole.Prompt(new TextPrompt<string>(Markup.Escape(L.T("hub.search"))).AllowEmpty());
+                    if (string.IsNullOrWhiteSpace(q.Search)) q.Search = null;
+                    break;
+                case "framework": ModelSettings.SaveFramework(AnsiConsole.Prompt(Menu(row.Label, "", CurrentFirst(), f => f.Name)).Id); break;
+                case "sort": q.Sort = AnsiConsole.Prompt(Menu(row.Label, "", HuggingFace.Sorts, HuggingFace.SortName)); break;
+                case "size":
+                    PrintHint("help.hubsize");
+                    var size = AnsiConsole.Prompt(Menu(row.Label, "", HuggingFace.Sizes.Prepend(("", L.T("hub.any"))), x => x.Item2));
+                    q.Size = size.Item1 == "" ? null : size.Item1;
+                    break;
+                default: await PickTag(q, row.Id, row.Label); break;
+            }
+        }
+    }
+
+    static async Task PickTag(HfQuery q, string kind, string label)
+    {
+        try
+        {
+            var all = await HuggingFace.TagsAsync();
+            var type = kind == "task" ? "pipeline_tag" : kind;
+            var items = all.Where(t => t.Type == type).Prepend(new HfTag("", L.T("hub.any"), type, null)).ToList();
+            var prompt = Menu($"{label}  ({L.T("hub.type")})", "", items,
+                t => t.Group == null ? t.Label : $"{HuggingFace.GroupName(t.Group)} > {t.Label}").PageSize(18).EnableSearch();
+            var id = AnsiConsole.Prompt(prompt).Id;
+            var v = id == "" ? null : id;
+            switch (kind) { case "task": q.Task = v; break; case "library": q.Library = v; break; case "language": q.Language = v; break; case "license": q.License = v; break; default: q.Other = v; break; }
+        }
+        catch (HttpRequestException ex) { AnsiConsole.MarkupLine($"[red]{Markup.Escape(L.T("hub.error", ex.Message))}[/]"); Pause(); }
+    }
+
+    static async Task HubResults(EnvInfo env, HfQuery q)
+    {
+        var url = HuggingFace.BuildUrl(q);
+        var found = new List<HfModel>();
+        try
+        {
+            while (true)
+            {
+                var (page, next) = await AnsiConsole.Status().Spinner(Spinner.Known.Dots).SpinnerStyle(Accent).StartAsync(L.T("hub.loading"), _ => HuggingFace.SearchAsync(url));
+                found.AddRange(page);
+                if (found.Count == 0) { AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("hub.none"))}[/]"); Pause(); return; }
+
+                var items = found.Select(m => (Kind: 0, Model: (HfModel?)m)).ToList();
+                if (next != null) items.Add((1, null));
+                items.Add((2, null));
+                var pick = AnsiConsole.Prompt(Menu(L.T("hub.results"), "", items, i => i.Kind switch
+                {
+                    1 => L.T("hub.more"),
+                    2 => L.T("menu.back"),
+                    _ => $"{i.Model!.Id}   ({L.Pick("下載", "downloads")} {i.Model.Downloads:N0})",
+                }).PageSize(16));
+                if (pick.Kind == 2) return;
+                if (pick.Kind == 1) { url = next!; continue; }
+                await HubFiles(env, pick.Model!);
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            AnsiConsole.MarkupLine($"[red]{Markup.Escape(L.T("hub.error", ex.Message))}[/]"); Pause();
+        }
+    }
+
+    static async Task HubFiles(EnvInfo env, HfModel m)
+    {
+        var fw = Frameworks.Current;
+        var list = await AnsiConsole.Status().Spinner(Spinner.Known.Dots).SpinnerStyle(Accent).StartAsync(L.T("hub.loading"), _ => HuggingFace.VariantsAsync(m.Id, fw.HfFilter));
+        if (list.Count == 0) { AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("hub.nofiles", fw.HfFilter.ToUpperInvariant()))}[/]"); Pause(); return; }
+        PrintHint("help.hubfiles");
+        var items = list.Select(v => (Back: false, V: v)).Append((Back: true, V: list[0]));
+        var chosen = AnsiConsole.Prompt(Menu(m.Id, "", items, i => i.Back ? L.T("menu.back")
+            : $"{i.V.Quant ?? i.V.Name,-12} {i.V.SizeGb,7:0.0} GB   {Plain(i.V.Fits(env, fw.Id) ? "models.fit" : "models.nofit")}{(i.V.Files > 1 && fw.HfFilter == "gguf" ? "   " + L.T("hub.split") : "")}").PageSize(16));
+        if (chosen.Back) return;
+        var pick = chosen.V;
+        ModelSettings.Save(fw.ModelRef(m.Id, pick.Quant), fw.Id);
+        AnsiConsole.MarkupLine($"[green]{Markup.Escape(L.T("models.set", fw.ModelRef(m.Id, pick.Quant)))}[/]");
+        if (Downloads.For(fw, m.Id, pick) is { } dl)
+        {
+            AnsiConsole.MarkupLine(Markup.Escape(L.T("dl.review", pick.SizeGb)));
+            AnsiConsole.WriteLine(dl.Script);
+            if (AnsiConsole.Confirm(Markup.Escape(L.T("dl.confirm") + "?"), false))
+            {
+                Downloads.Remember(fw, m.Id, pick, dl);
+                await Scripts.RunHereAsync("download", dl.Script);
+            }
+        }
+        else AnsiConsole.MarkupLine($"[grey]{Markup.Escape(L.T("dl.auto"))}[/]");
+        AnsiConsole.MarkupLine($"  {Markup.Escape(fw.Command(m.Id, pick.Quant))}");
         Pause();
     }
 
@@ -274,6 +629,7 @@ public static class Tui
             }
             else
             {
+                if (Frameworks.Current.Id != "ollama") { AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("fw.nopull", Frameworks.Current.Name, "hf download <repo>"))}[/]"); Pause(); continue; }
                 PrintHint("help.pull");
                 if (!AnsiConsole.Confirm(Markup.Escape(L.T("tui.confirm")), false)) continue;
                 var (_, msg) = await AnsiConsole.Status().Spinner(Spinner.Known.Dots).SpinnerStyle(Accent)
