@@ -121,7 +121,7 @@ public static class L
         ["models.desc"] = ("模型設定：未手動指定時，依顯卡可用記憶體自動挑選適合大小的模型。",
                            "Model settings: when nothing is set, a model sized for your GPU is picked automatically."),
         ["models.effective"] = ("目前使用：{0}（{1}）", "In use: {0} ({1})"),
-        ["models.auto"] = ("自動 — 依顯卡", "auto — from your GPU"),
+        ["models.auto"] = ("自動 - 依顯卡", "auto - from your GPU"),
         ["models.manual"] = ("手動指定", "set manually"),
         ["models.budget"] = ("可用於模型的記憶體約 {0} GB（來源：{1}）", "Memory usable for a model: ~{0} GB (source: {1})"),
         ["models.basis.vram"] = ("顯示卡 VRAM", "GPU VRAM"),

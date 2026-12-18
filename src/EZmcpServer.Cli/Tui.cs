@@ -29,6 +29,9 @@ public static class Tui
     }
 
     // ------------------------------------------------------------ pieces
+    /// <summary>Localized text without the leading check / cross mark (double-width in CJK consoles).</summary>
+    static string Plain(string key) => L.T(key).TrimStart('\u2713', '\u2717', ' ');
+
     public static void Banner(string? page = null)
     {
         AnsiConsole.Write(new Rule($"[bold]{Grad("EZmcp-Server")}[/]  [grey]MCP / ollama / mtplx / oMLX[/]").LeftJustified().RuleStyle(Accent));
@@ -54,14 +57,12 @@ public static class Tui
     static string Chips(EnvInfo e)
     {
         string C(string label, bool ok, string? extra = null) =>
-            ok ? $"[green]●[/] {label}{(extra != null ? $" [grey]({extra})[/]" : "")}" : $"[grey]○ {label}[/]";
-        return string.Join("   ", new[]
-        {
-            C("ollama", e.Tools["ollama"] != null, e.OllamaRunning ? L.T("env.running") : null),
-            C("mtplx", e.Tools["mtplx"] != null), C("oMLX", e.Tools["omlx"] != null),
-            C("node", e.Tools["node"] != null), C("uvx", e.Tools["uvx"] != null),
-            C("python", e.Tools["python"] != null), C("docker", e.Tools["docker"] != null),
-        });
+            ok ? $"[green]+[/] {label}{(extra != null ? $" [grey]({extra})[/]" : "")}" : $"[grey]- {label}[/]";
+        // two fixed rows (LLM tools / runtimes) so a marker is never wrapped away from its name
+        var llm = string.Join("   ", C("ollama", e.Tools["ollama"] != null, e.OllamaRunning ? L.T("env.running") : null),
+            C("mtplx", e.Tools["mtplx"] != null), C("oMLX", e.Tools["omlx"] != null));
+        var run = string.Join("   ", new[] { "node", "uvx", "python", "docker" }.Select(n => C(n, e.Tools[n] != null)));
+        return llm + "\n" + run;
     }
 
     public static void Dashboard(EnvInfo e)
@@ -199,7 +200,7 @@ public static class Tui
                 .NotRequired().PageSize(12)
                 .HighlightStyle(new Style(Color.Black, Ca, Decoration.Bold))
                 .UseConverter(s => $"{Markup.Escape(s.Name)}  [grey]{Markup.Escape(s.Id)} / {string.Join("/", s.Methods.Select(x => x.Kind))}[/]  " +
-                                   (s.Verified ? $"[green]{Markup.Escape(L.T("tag.verified"))}[/]" : $"[yellow]{Markup.Escape(L.T("tag.unverified"))}[/]"))
+                                   (s.Verified ? $"[green]{Markup.Escape(Plain("tag.verified"))}[/]" : $"[yellow]{Markup.Escape(L.T("tag.unverified"))}[/]"))
                 .AddChoices(servers);
             foreach (var s in servers.Where(s => s.Verified && s.Recommended)) multi.Select(s);
             chosen = AnsiConsole.Prompt(multi);
@@ -214,7 +215,7 @@ public static class Tui
         {
             var mth = BuildService.Choose(s, env, method)?.Kind;
             table.AddRow(new Text(s.Id), mth == null ? new Markup("[red]-[/]") : new Markup(mth),
-                s.Verified ? new Markup($"[green]{Markup.Escape(L.T("tag.verified"))}[/]") : new Markup($"[yellow]{Markup.Escape(L.T("tag.unverified"))}[/]"));
+                s.Verified ? new Markup($"[green]{Markup.Escape(Plain("tag.verified"))}[/]") : new Markup($"[yellow]{Markup.Escape(L.T("tag.unverified"))}[/]"));
         }
         AnsiConsole.Write(Block(L.T("tui.plan"), table));
         AnsiConsole.MarkupLine($"[grey]{Markup.Escape(L.T("lbl.path"))}: {Markup.Escape(ConfigPaths.Resolve(client.T, custom))}[/]");
@@ -250,8 +251,8 @@ public static class Tui
                 var flags = new List<string>();
                 if (ModelAdvisor.IsInstalled(m.Tag, env)) flags.Add(L.T("models.installed"));
                 if (m.Tag == rec) flags.Add(L.T("models.recommended"));
-                t.AddRow(new Markup(m.Tag == eff ? "[bold]★[/]" : " "), new Text(m.Tag), new Text($"~{m.SizeGb:0.#}"),
-                    ModelAdvisor.Fits(m, env) ? new Markup($"[green]{Markup.Escape(L.T("models.fit"))}[/]") : new Markup($"[red]{Markup.Escape(L.T("models.nofit"))}[/]"),
+                t.AddRow(new Markup(m.Tag == eff ? "[bold]*[/]" : " "), new Text(m.Tag), new Text($"~{m.SizeGb:0.#}"),
+                    ModelAdvisor.Fits(m, env) ? new Markup($"[green]{Markup.Escape(Plain("models.fit"))}[/]") : new Markup($"[red]{Markup.Escape(Plain("models.nofit"))}[/]"),
                     new Markup($"[grey]{Markup.Escape(string.Join(" / ", flags))}[/]"));
             }
             AnsiConsole.Write(Block(L.T("sec.models"), t, "help.models"));
@@ -265,7 +266,7 @@ public static class Tui
             if (act == "back") return env;
             if (act == "auto") { ModelSettings.Save(null); continue; }
 
-            var pick = AnsiConsole.Prompt(Menu(L.T("sec.models"), "", ModelAdvisor.Models, m => m.Label + (ModelAdvisor.Fits(m, env) ? "" : "  [" + L.T("models.nofit") + "]")));
+            var pick = AnsiConsole.Prompt(Menu(L.T("sec.models"), "", ModelAdvisor.Models, m => m.Label + (ModelAdvisor.Fits(m, env) ? "" : "  [" + Plain("models.nofit") + "]")));
             if (act == "set")
             {
                 ModelSettings.Save(pick.Tag);
