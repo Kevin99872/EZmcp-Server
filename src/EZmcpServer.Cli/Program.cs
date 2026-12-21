@@ -19,16 +19,28 @@ string? Opt(string name)
 bool Flag(string name) => raw.Remove(name);
 
 if (Opt("--lang") is { } lg && L.TryParse(lg, out var forced)) L.Set(forced, persist: false);
-var clientStr = Opt("--client");
-var customPath = Opt("--path");
-var method = Opt("--method");
-var type = Opt("--type") ?? "all";
-var idsOpt = Opt("--ids");
+// "params <name> <value>" takes option names as arguments, so nothing else may eat them
+var paramsCommand = raw.FirstOrDefault()?.ToLowerInvariant() == "params";
+string? Common(string name) => paramsCommand ? null : Opt(name);
+var clientStr = Common("--client");
+var customPath = Common("--path");
+var method = Common("--method");
+var type = Common("--type") ?? "all";
+var idsOpt = Common("--ids");
 var hub = new HfQuery
 {
-    Task = Opt("--task"), Library = Opt("--library"), Language = Opt("--language"),
-    License = Opt("--license") is { } lic ? "license:" + lic : null, Size = Opt("--params"), Sort = Opt("--sort") ?? "trendingScore",
+    Task = Common("--task"), Library = Common("--library"), Language = Common("--language"),
+    License = Common("--license") is { } lic ? "license:" + lic : null, Size = Common("--params"), Sort = Common("--sort") ?? "trendingScore",
 };
+// only for these two commands: "params --port 8081" must keep its arguments
+var network = raw.FirstOrDefault() is "deploy" or "gateway";
+string? NetOpt(string name) => network ? Opt(name) : null;
+var expose = NetOpt("--expose") ?? "local";
+var publicUrl = NetOpt("--url");
+var portStr = NetOpt("--port");
+var usersStr = NetOpt("--users");
+var listen = NetOpt("--listen") ?? "127.0.0.1";
+var target = NetOpt("--target") ?? "http://127.0.0.1:11434";
 var dry = Flag("--dry-run");
 var yes = Flag("--yes");
 var apply = Flag("--apply");
@@ -46,8 +58,9 @@ try
         case null: return await Tui.RunAsync();
         case "help" or "-h" or "--help" or "/?": Console.WriteLine(L.T("cli.help")); return 0;
         case "lang":
+            if (raw.ElementAtOrDefault(1)?.ToLowerInvariant() == "auto") { L.SetAuto(); Console.WriteLine(L.T("cli.lang.set", "auto -> " + L.Current)); return 0; }
             if (raw.Count > 1 && L.TryParse(raw[1], out var nl)) { L.Set(nl); Console.WriteLine(L.T("cli.lang.set", nl)); return 0; }
-            Console.Error.WriteLine("ezmcp lang zh|en"); return 2;
+            Console.Error.WriteLine("ezmcp lang auto|zh|en"); return 2;
         case "theme":
             if (raw.Count > 1)
             {
@@ -67,6 +80,8 @@ try
         case "download": return await DownloadModel(raw.ElementAtOrDefault(1), raw.ElementAtOrDefault(2));
         case "monitor": await Tui.MonitorFlow(once); return 0;
         case "agent": return await AgentConfig(raw.ElementAtOrDefault(1));
+        case "deploy": return await BuildDeploy();
+        case "gateway": return await Gateway.RunAsync(int.TryParse(portStr, out var gp) ? gp : Deploy.DefaultPort, listen, target);
         case "gpu": return await SelectGpu(raw.ElementAtOrDefault(1));
         case "framework": return SetFramework(raw.ElementAtOrDefault(1));
         case "search": return await Search(raw.ElementAtOrDefault(1));
@@ -185,7 +200,7 @@ async Task<int> Install(string? id)
     return await Confirmed("install", Installers.Script(items));
 }
 
-async Task<int> Confirmed(string name, string script)
+async Task<int> Confirmed(string name, string script, Action? agreed = null)
 {
     Console.WriteLine(script);
     if (dry) return 0;
@@ -194,6 +209,7 @@ async Task<int> Confirmed(string name, string script)
         Console.Write(L.T("cli.confirm"));
         if (!(Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes")) return 1;
     }
+    agreed?.Invoke();
     return await Scripts.RunHereAsync(name, script);
 }
 
@@ -210,8 +226,8 @@ async Task<int> DownloadModel(string? repo, string? quant)
     if (v == null) { Console.Error.WriteLine(string.Join(" ", list.Select(x => x.Quant ?? x.Name))); return 2; }
     if (Downloads.For(fw, repo, v) is not { } dl) { Console.WriteLine(L.T("dl.auto")); return 0; }
     Console.WriteLine(L.T("dl.review", v.SizeGb));
-    if (!dry) Downloads.Remember(fw, repo, v, dl);
-    return await Confirmed("download", dl.Script);
+    // the choice is saved only once the user has agreed to the download
+    return await Confirmed("download", dl.Script, () => Downloads.Remember(fw, repo, v, dl));
 }
 
 async Task<int> AgentConfig(string? id)
@@ -221,21 +237,48 @@ async Task<int> AgentConfig(string? id)
     var env = await Detector.DetectAsync();
     var fw = Frameworks.Current;
     var servers = idsOpt != null
-        ? Catalog.All().Where(x => idsOpt.Split(',').Contains(x.Id)).ToList()
+        ? Catalog.All().Where(x => idsOpt.Split(',', StringSplitOptions.TrimEntries).Contains(x.Id)).ToList()
         : Catalog.All().Where(x => x.Verified && x.Recommended).ToList();
-    var endpoint = Agents.DefaultEndpoint(fw);
+    var endpoint = Agents.DefaultEndpoint(fw, env);
     var plan = Agents.Plan(agent, endpoint, servers, env);
-    Console.WriteLine(plan.Preview);
+    Console.WriteLine(plan.Changes);
     Console.WriteLine(L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path));
     if (dry) return 0;
-    if (!yes)
-    {
-        Console.Write(L.T("cli.confirm"));
-        if (!(Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes")) return 1;
-    }
     var backup = Agents.Apply(plan);
     Console.WriteLine(L.T("agent.done", plan.Path, Agents.WriteStartScript(agent, fw, env.Gpu, endpoint)));
     if (backup != null) Console.WriteLine(L.T("agent.backup", backup));
+    return 0;
+}
+
+async Task<int> BuildDeploy()
+{
+    if (!Enum.TryParse<Exposure>(expose, true, out var exposure) || !Enum.IsDefined(exposure)) { Console.Error.WriteLine("--expose local|lan|public"); return 2; }
+    if (exposure == Exposure.Public)
+    {
+        Console.WriteLine(L.T("deploy.warnpublic"));
+        if (!yes)
+        {
+            Console.Write(L.T("cli.confirm"));
+            if (!(Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes")) return 1;
+        }
+    }
+    var env = await Detector.DetectAsync();
+    var fw = Frameworks.Current;
+    if (usersStr != null)
+    {
+        // simple mode from the command line: --users N fills in the concurrency options
+        if (!int.TryParse(usersStr, out var count) || count is < 1 or > 64) { Console.Error.WriteLine("--users 1..64"); return 2; }
+        Settings.Users = count; Settings.Save();
+        var done = Simple.Apply(fw, count);
+        Console.WriteLine(done.Count == 0 ? L.T("mode.nouser") : L.T("mode.applied", count, string.Join(", ", done)));
+    }
+    var servers = idsOpt != null
+        ? Catalog.All().Where(x => idsOpt.Split(',', StringSplitOptions.TrimEntries).Contains(x.Id)).ToList()
+        : Catalog.All().Where(x => x.Verified && x.Recommended).ToList();
+    var port = portStr == null ? Deploy.DefaultPort : int.TryParse(portStr, out var n) ? n : 0;
+    var result = await Deploy.BuildAsync(new DeployOptions(exposure, port, publicUrl, Agents.DefaultEndpoint(fw, env), Agents.All, servers), fw, env);
+    Console.WriteLine(L.T("deploy.done", result.ClientZip, result.ServerScript, result.ClientUrl));
+    Console.WriteLine(L.T("deploy.keynote", Deploy.KeyFile));
     return 0;
 }
 
@@ -305,7 +348,8 @@ async Task<int> Search(string? text)
 {
     hub.Search = text;
     hub.Format = Frameworks.Current.HfFilter;
-    var (models, _) = await HuggingFace.SearchAsync(HuggingFace.BuildUrl(hub));
+    var (models, _, dropped) = await HuggingFace.FindAsync(hub);
+    if (dropped) Console.WriteLine(L.T("hub.dropped"));
     if (models.Count == 0) { Console.WriteLine(L.T("hub.none")); return 1; }
     foreach (var m in models) Console.WriteLine($"{m.Downloads,12:N0}  {m.Id}");
     return 0;

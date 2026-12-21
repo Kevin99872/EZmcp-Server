@@ -5,13 +5,9 @@ using System.Text.RegularExpressions;
 namespace EZmcpServer.Core;
 
 public record Endpoint(string BaseUrl, string Model, int? Context);
-/// <summary>A config file as it will be written. Original is null for a new file.</summary>
-public record AgentPlan(string Path, string? Original, string Content)
-{
-    /// <summary>Content for showing on screen: secrets already in the user's file are hidden.</summary>
-    public string Preview => System.Text.RegularExpressions.Regex.Replace(Content,
-        @"(?im)^(\s*[""']?[\w\-]*(?:api[_\-]?key|token|secret|password|authorization)[""']?\s*[:=]\s*)(?![\s{\[]|[""']?local[""']?,?\s*$)[^\r\n]*?(,?)\s*$", "$1\"********\"$2");
-}
+/// <summary>A config file as it will be written. Original is null for a new file.
+/// Changes holds only what this tool sets, so the user's own settings are never shown.</summary>
+public record AgentPlan(string Path, string? Original, string Content, string Changes);
 public record Agent(string Id, string Name, bool SupportsMcp);
 
 /// <summary>Points open-source coding agents at the local model server.</summary>
@@ -40,7 +36,7 @@ public static class Agents
         : System.IO.Path.Combine(Home, ".hermes");
 
     /// <summary>Where the chosen framework serves its OpenAI-compatible API, from its defaults and the saved options.</summary>
-    public static Endpoint DefaultEndpoint(Framework fw)
+    public static Endpoint DefaultEndpoint(Framework fw, EnvInfo? env = null)
     {
         var p = Parameters.Load(fw);
         var port = p.GetValueOrDefault("--port") ?? fw.Id switch
@@ -50,9 +46,15 @@ public static class Agents
         };
         var saved = ModelSettings.Load();
         var colon = saved?.LastIndexOf(':') ?? -1;
+        if (fw.Id == "ollama" && saved == null && env != null)
+        {
+            var best = ModelAdvisor.Recommend(env).Tag;     // prefer something already downloaded
+            saved = ModelAdvisor.IsInstalled(best, env) ? best : env.OllamaModels.FirstOrDefault() ?? best;
+        }
         var model = fw.Id switch
         {
-            "ollama" => Parameters.For(fw).Any(x => x.Scope == ParamScope.Modelfile && p.ContainsKey(x.Key)) ? "ezmcp-model" : saved,
+            "ollama" => Parameters.For(fw).Any(x => x.Scope == ParamScope.Modelfile && p.ContainsKey(x.Key))
+                && env != null && ModelAdvisor.IsInstalled("ezmcp-model", env) ? "ezmcp-model" : saved,
             "lmstudio" => p.GetValueOrDefault("--identifier") ?? (colon > 0 ? saved![..colon] : saved),
             _ => colon > 0 ? saved![..colon] : saved,
         };
@@ -81,19 +83,34 @@ public static class Agents
             ? servers.Select(s => (s.Id, M: BuildService.Choose(s, env, null))).Where(x => x.M != null)
                 .Select(x => (x.Id, Entry: BuildService.BuildEntry(servers.First(s => s.Id == x.Id), x.M!))).ToList()
             : new();
-        var content = agent.Id switch
+        string content, changes;
+        if (agent.Id == "opencode") (content, changes) = OpenCode(path, original, e, entries, IsOpenCodeV1());
+        else if (agent.Id == "hermes") (content, changes) = (Hermes(original, e, entries), Hermes(null, e, entries));
+        else
         {
-            "opencode" => OpenCode(path, original, e, entries),
-            "hermes" => Hermes(original, e, entries),
-            _ => Aider(original, e),
-        };
-        return new AgentPlan(path, original, content);
+            content = Aider(original, e);
+            changes = Aider(null, e);
+            if (original != null && Regex.IsMatch(original, @"(?m)^openai-api-key\s*:"))
+                changes = Regex.Replace(changes, @"(?m)^openai-api-key.*\n", "");     // theirs is kept
+        }
+        return new AgentPlan(path, original, content, changes);
+    }
+
+    /// <summary>OpenCode 1 rejects the V2 keys. Without a command line program (desktop app) assume V2.</summary>
+    static bool IsOpenCodeV1()
+    {
+        if (Detector.Which("opencode") is not { } exe) return false;
+        var (file, args) = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
+            ? ("cmd.exe", new[] { "/c", exe, "--version" }) : (exe, new[] { "--version" });
+        var (code, output) = Task.Run(() => ProcessRunner.RunAsync(file, args)).GetAwaiter().GetResult();
+        return code == 0 && output.TrimStart().StartsWith("1.");
     }
 
     static List<string> CommandOf(JsonObject entry) =>
         new[] { entry["command"]!.GetValue<string>() }.Concat(entry["args"]!.AsArray().Select(a => a!.GetValue<string>())).ToList();
 
-    static string OpenCode(string path, string? original, Endpoint e, List<(string Id, JsonObject Entry)> servers)
+    // V2 format: https://opencode.ai/docs/config/ ; V1 and V2 keys may share a file: /docs/migrate-v1/
+    static (string Content, string Changes) OpenCode(string path, string? original, Endpoint e, List<(string Id, JsonObject Entry)> servers, bool v1)
     {
         // a .jsonc file may hold comments that rewriting would destroy
         if (File.Exists(System.IO.Path.ChangeExtension(path, ".jsonc"))) throw new InvalidOperationException(L.T("agent.jsonc"));
@@ -101,34 +118,45 @@ public static class Agents
         try { root = original == null ? new JsonObject() : JsonNode.Parse(original)!.AsObject(); }
         catch { throw new InvalidOperationException(L.T("agent.unreadable", path)); }
 
+        var changes = new JsonObject();
+        static JsonObject Child(JsonObject parent, string key) => parent[key] as JsonObject ?? (JsonObject)(parent[key] = new JsonObject());
+        void Set(string[] keys, JsonNode value)
+        {
+            foreach (var target in new[] { root, changes })
+                keys[..^1].Aggregate(target, Child)[keys[^1]] = value.DeepClone();
+        }
+
         root["$schema"] ??= "https://opencode.ai/config.json";
-        var providers = root["provider"] as JsonObject ?? (JsonObject)(root["provider"] = new JsonObject());
         var model = new JsonObject { ["name"] = e.Model };
         if (e.Context is { } ctx) model["limit"] = new JsonObject { ["context"] = ctx, ["output"] = Math.Min(ctx / 4, 32000) };
-        providers["ezmcp"] = new JsonObject
+        var provider = new JsonObject { ["name"] = "EZmcp (local)" };
+        if (v1)
         {
-            ["npm"] = "@ai-sdk/openai-compatible",
-            ["name"] = "EZmcp (local)",
-            ["options"] = new JsonObject { ["baseURL"] = e.BaseUrl },
-            ["models"] = new JsonObject { [e.Model] = model },
-        };
-        root["model"] ??= "ezmcp/" + e.Model;        // never replace a default the user chose
-        if (servers.Count > 0)
-        {
-            var mcp = root["mcp"] as JsonObject ?? (JsonObject)(root["mcp"] = new JsonObject());
-            foreach (var (id, entry) in servers)
-            {
-                var item = new JsonObject
-                {
-                    ["type"] = "local",
-                    ["command"] = new JsonArray(CommandOf(entry).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()),
-                    ["enabled"] = true,
-                };
-                if (entry["env"] is { } vars) item["environment"] = vars.DeepClone();
-                mcp[id] = item;
-            }
+            provider["npm"] = "@ai-sdk/openai-compatible";
+            provider["options"] = new JsonObject { ["baseURL"] = e.BaseUrl };
         }
-        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + Environment.NewLine;
+        else
+        {
+            provider["package"] = "@opencode/ai/providers/openai-compatible";
+            provider["settings"] = new JsonObject { ["baseURL"] = e.BaseUrl };
+        }
+        provider["models"] = new JsonObject { [e.Model] = model };
+        Set(new[] { v1 ? "provider" : "providers", "ezmcp" }, provider);
+        if (root["model"] == null) Set(new[] { "model" }, "ezmcp/" + e.Model);      // never replace a default the user chose
+
+        foreach (var (id, entry) in servers)
+        {
+            var item = new JsonObject
+            {
+                ["type"] = "local",
+                ["command"] = new JsonArray(CommandOf(entry).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()),
+            };
+            if (v1) item["enabled"] = true;
+            if (entry["env"] is { } vars) item["environment"] = vars.DeepClone();
+            Set(v1 ? new[] { "mcp", id } : new[] { "mcp", "servers", id }, item);
+        }
+        var json = new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        return (root.ToJsonString(json) + Environment.NewLine, changes.ToJsonString(json) + Environment.NewLine);
     }
 
     static string Hermes(string? original, Endpoint e, List<(string Id, JsonObject Entry)> servers)
@@ -172,11 +200,33 @@ public static class Agents
         string? backup = null;
         if (File.Exists(plan.Path))
         {
-            backup = plan.Path + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            backup = plan.Path + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
             File.Copy(plan.Path, backup, true);
         }
         File.WriteAllText(plan.Path, plan.Content);
         return backup;
+    }
+
+    /// <summary>The model server's launch command as a script.</summary>
+    public static string WriteServeScript(Framework fw, GpuInfo? card)
+    {
+        var win = OperatingSystem.IsWindows();
+        var dir = System.IO.Path.Combine(Settings.Dir, "scripts");
+        Directory.CreateDirectory(dir);
+        var serve = Launch.Build(fw, card: card);
+        var lines = serve.Split(Environment.NewLine).ToList();
+        // "ollama serve" blocks, so only the environment lines and the server itself belong in the script
+        if (fw.Id == "ollama")
+            lines = lines.Where(l => l.StartsWith("$env:") || l.StartsWith("export ") || l == "ollama serve").ToList();
+        if (lines.Any(l => l.Contains("<model>") || l.Contains("<repo>") || l.Contains("<path-to.gguf>")))
+        {
+            var message = L.Pick("尚未選擇或下載模型，請先到模型庫完成後重新產生此腳本。", "No model picked or downloaded yet: use the Model hub, then create this script again.");
+            lines = new() { (win ? "Write-Host " : "echo ") + "'" + message + "'" };
+        }
+        serve = string.Join(Environment.NewLine, lines);
+        var path = System.IO.Path.Combine(dir, $"serve-{fw.Id}" + (win ? ".ps1" : ".sh"));
+        File.WriteAllText(path, serve + Environment.NewLine, new System.Text.UTF8Encoding(win));
+        return path;
     }
 
     /// <summary>A script that starts the model server in its own window, then the agent.</summary>
@@ -185,24 +235,21 @@ public static class Agents
         var win = OperatingSystem.IsWindows();
         var dir = System.IO.Path.Combine(Settings.Dir, "scripts");
         Directory.CreateDirectory(dir);
-        var serve = Launch.Build(fw, card: card);
-        var server = System.IO.Path.Combine(dir, $"serve-{fw.Id}" + (win ? ".ps1" : ".sh"));
+        var server = WriteServeScript(fw, card);
         var start = System.IO.Path.Combine(dir, $"start-{agent.Id}" + (win ? ".ps1" : ".sh"));
         var encoding = new System.Text.UTF8Encoding(win);
-        // ollama runs as a service and its command ends in an interactive chat, so only the server line is kept
-        if (fw.Id == "ollama")
-            serve = string.Join(Environment.NewLine, serve.Split(Environment.NewLine).Where(l => !l.StartsWith("ollama run")));
-        File.WriteAllText(server, serve + Environment.NewLine, encoding);
         var run = agent.Id;
+        if (win) run = $"if (Get-Command {agent.Id} -ErrorAction SilentlyContinue) {{ {agent.Id} }} else {{ Write-Host '{agent.Name}: {L.Pick("找不到指令，請自行開啟應用程式", "no command found, open the app yourself")}' }}";
+        var ready = L.Pick("模型伺服器就緒後按 Enter", "Press Enter when the model server is ready");
         // the address was validated by Plan(); start a server only when nothing answers there
         var url = endpoint.BaseUrl.TrimEnd('/') + "/models";
         File.WriteAllText(start, win
             ? string.Join(Environment.NewLine,
                 $"try {{ Invoke-WebRequest '{url}' -UseBasicParsing -TimeoutSec 2 | Out-Null }} catch {{",
                 $"    Start-Process powershell -ArgumentList '-NoExit','-NoProfile','-ExecutionPolicy','RemoteSigned','-File','\"{server.Replace("'", "''")}\"'",
-                "    Read-Host 'Press Enter when the model server is ready'",
+                $"    Read-Host '{ready}'",
                 "}", run, "")
-            : $"curl -fsS -m 2 '{url}' >/dev/null 2>&1 || {{ sh \"{server}\" & echo 'Press Enter when the model server is ready'; read _; }}\n{run}\n", encoding);
+            : $"curl -fsS -m 2 '{url}' >/dev/null 2>&1 || {{ sh \"{server}\" & echo '{ready}'; read _; }}\n{run}\n", encoding);
         return start;
     }
 }

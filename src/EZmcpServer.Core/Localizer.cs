@@ -23,6 +23,15 @@ public static class L
         return false;
     }
 
+    /// <summary>Forget the saved choice and follow this computer's language again.</summary>
+    public static void SetAuto()
+    {
+        Current = Detect();
+        Settings.SavedLang = null;
+        Settings.Save();
+        Changed?.Invoke();
+    }
+
     public static void Set(Lang l, bool persist = true)
     {
         Current = l;
@@ -161,7 +170,9 @@ public static class L
         ["sec.motion"] = ("動態效果", "Animations"),
         ["sec.lang"] = ("介面語言", "Interface language"),
         ["theme.desc"] = ("選擇介面的主題色，GUI 與 CLI 共用同一個設定。", "Pick the accent colours; the GUI and the CLI share this setting."),
-        ["lang.desc"] = ("切換 GUI 與 CLI 的顯示語言，選擇會被記住。", "Switch the display language of the GUI and the CLI; your choice is remembered."),
+        ["lang.desc"] = ("預設跟隨本機語言（中文系統用中文，其他一律英文）；手動選擇會被記住。", "Follows this computer's language by default (Chinese systems get Chinese, all others English); a manual choice is remembered."),
+        ["lang.auto"] = ("自動", "Automatic"),
+        ["lang.follow"] = ("跟隨本機語言", "Follow this computer"),
         ["help.lang"] = ("套用到整個介面與命令列的文字（中文 / English），並存入 ~/.ezmcp/settings.json。",
                          "Applies to every label in the GUI and CLI (中文 / English) and is saved to ~/.ezmcp/settings.json."),
         ["help.motion2"] = ("關閉後背景漸層不再流動、頁面切換不再有淡入淡出，較省電也較不分心。",
@@ -273,15 +284,15 @@ public static class L
 
         ["menu.agents"] = ("代理工具", "Agent tools"),
         ["menu.monitor"] = ("資源監看", "Monitor"),
-        ["agent.desc"] = ("讓 OpenCode、Hermes、Aider 連到本機模型伺服器。先預覽設定檔，按下寫入才會放到定位（原檔自動備份）。",
-                          "Point OpenCode, Hermes or Aider at the local model server. Preview first; nothing is placed until you write it (the old file is backed up)."),
+        ["agent.desc"] = ("依各工具的官方文件自動修改設定，讓它連到本機模型伺服器。畫面只顯示本工具新增的內容；原有設定保留，原檔自動備份。",
+                          "Edits each tool's config as its docs describe, pointing it at the local model server. Only what this tool adds is shown; your settings stay and the old file is backed up."),
         ["agent.target"] = ("目標工具與端點", "Tool and endpoint"),
         ["agent.tool"] = ("工具", "Tool"),
         ["agent.url"] = ("API 位址", "API base URL"),
         ["agent.context"] = ("上下文長度", "Context length"),
         ["agent.file"] = ("設定檔", "Config file"),
-        ["agent.preview"] = ("預覽設定檔", "Preview"),
-        ["agent.write"] = ("寫入並建立啟動腳本", "Write and create start script"),
+        ["agent.preview"] = ("預覽變更", "Preview changes"),
+        ["agent.write"] = ("自動修改設定", "Apply to config"),
         ["agent.install"] = ("安裝這些工具", "Install these tools"),
         ["agent.new"] = ("將建立：{0}", "Will create: {0}"),
         ["agent.merge"] = ("將合併到現有檔案（先備份）：{0}", "Will merge into the existing file (backed up first): {0}"),
@@ -301,6 +312,43 @@ public static class L
         ["help.context"] = ("代理工具需要較大的上下文；Hermes 文件要求至少 64000。", "Agents need a large context; Hermes documents a 64000 minimum."),
         ["help.monitor"] = ("使用 nvidia-smi 讀取；AMD / Intel 顯卡暫不顯示即時用量。", "Read through nvidia-smi; live AMD / Intel usage is not shown."),
 
+        ["menu.deploy"] = ("部署整合包", "Deploy bundle"),
+        ["deploy.desc"] = ("產生使用者端一鍵設定包與伺服器啟動腳本。模型伺服器只留在本機，使用者經由需要金鑰的閘道連線。",
+                           "Creates a one-click client package and the server start script. The model server stays local; clients go through a key-checking gateway."),
+        ["deploy.options"] = ("可選設定", "Options"),
+        ["deploy.expose"] = ("連線範圍", "Reachable from"),
+        ["deploy.local"] = ("僅本機（預設）", "This computer only (default)"),
+        ["deploy.lan"] = ("區域網路", "Local network"),
+        ["deploy.public"] = ("公開到外網", "Public internet"),
+        ["deploy.url"] = ("公開網址 (https)", "Public URL (https)"),
+        ["deploy.urlhint"] = ("留空則使用 Tailscale Funnel", "empty = use Tailscale Funnel"),
+        ["mode.simple"] = ("簡易", "Simple"),
+        ["mode.advanced"] = ("進階", "Advanced"),
+        ["mode.title"] = ("設定模式", "Setup mode"),
+        ["mode.simple.desc"] = ("只要選使用人數與是否開放外網，其餘由程式依框架自動設定。", "Pick how many people will use it and whether it is public; the rest is set for you."),
+        ["mode.advanced.desc"] = ("自行調整埠號、網址、工具與每個框架的參數。", "Set the port, address, tools and every framework option yourself."),
+        ["mode.users"] = ("同時使用人數", "People using it at once"),
+        ["mode.people"] = ("{0} 人", "{0}"),
+        ["mode.applied"] = ("已依 {0} 人設定：{1}", "Set for {0} people: {1}"),
+        ["mode.nouser"] = ("此框架沒有並行設定，人數不會改變任何參數。", "This framework has no concurrency option, so the number changes nothing."),
+        ["mode.toparams"] = ("調整參數", "Edit options"),
+        ["deploy.port"] = ("閘道埠號", "Gateway port"),
+        ["deploy.warnlan"] = ("同一網路的裝置可連線。流量是未加密的 HTTP，請只在信任的網路使用。", "Devices on this network can connect. Traffic is plain HTTP; use trusted networks only."),
+        ["deploy.warnpublic"] = ("網路上任何人都能連到閘道，僅靠金鑰保護；持有整合包的人都能使用你的顯卡。", "Anyone on the internet can reach the gateway; only the key protects it. Whoever holds the package can use your GPU."),
+        ["deploy.accept"] = ("我了解風險，要公開到外網", "I understand the risk; make it public"),
+        ["deploy.build"] = ("產生整合包", "Build package"),
+        ["deploy.open"] = ("開啟資料夾", "Open folder"),
+        ["deploy.done"] = ("使用者端整合包：{0}\n伺服器啟動腳本：{1}\n使用者端連線位址：{2}", "Client package: {0}\nServer start script: {1}\nClient address: {2}"),
+        ["deploy.keynote"] = ("整合包內含金鑰，請當作密碼保管。要撤銷時刪除 {0} 後重新產生，再重啟伺服器。", "The package holds the key; treat it like a password. To revoke, delete {0}, rebuild and restart the server."),
+        ["deploy.badport"] = ("埠號需介於 1024 到 65535。", "Port must be between 1024 and 65535."),
+        ["deploy.sameport"] = ("閘道埠號不可與模型伺服器相同。", "The gateway port must differ from the model server's."),
+        ["deploy.nocli"] = ("找不到命令列程式（閘道由它執行），請先建置整個方案。", "Command line program not found (it runs the gateway); build the whole solution first."),
+        ["deploy.nolan"] = ("偵測不到區域網路位址。", "No local network address found."),
+        ["deploy.nourl"] = ("請填公開網址，或安裝並登入 Tailscale。", "Enter a public URL, or install and sign in to Tailscale."),
+        ["deploy.https"] = ("公開網址必須是不含路徑的 https 網址。", "The public URL must be https without a path."),
+        ["help.deploy"] = ("閘道只轉發 /v1 的對話與模型清單等路徑，不轉發下載或刪除模型的管理功能。", "The gateway forwards only /v1 chat and model routes, never model download or delete."),
+
+        ["hub.dropped"] = ("此分類內沒有結果，已改為搜尋全部分類。", "Nothing in that category, so all categories were searched."),
         ["sec.actions"] = ("操作", "Actions"),
         ["sec.env"] = ("環境", "Environment"),
         ["sec.models"] = ("模型清單", "Model list"),
@@ -384,12 +432,14 @@ public static class L
   params [名稱 值]    列出 / 設定目前框架的參數（值給 - 清除，params reset 全清）
   command             顯示目前的啟動指令
   monitor [--once]    即時資源監看
-  agent <opencode|hermes|aider>  寫入代理工具設定（--dry-run 只預覽）
+  deploy [--expose local|lan|public] [--url https://..] [--port 8787]  產生部署整合包
+  gateway             需要金鑰的轉發閘道
+  agent <opencode|hermes|aider>  自動修改代理工具設定（--dry-run 只預覽）
   install [id|all]    列出缺少的元件 / 以腳本安裝（會先確認，--dry-run 只顯示腳本）
   download <repo> [量化]  下載目前框架要用的模型（會先確認）
   search [文字]       搜尋 Hugging Face  --task --library --language --license --params --sort
   files <repo>        列出模型版本、大小與執行指令
-  lang zh|en          設定語言
+  lang auto|zh|en     設定語言（auto 跟隨本機）
   theme [name]        顯示 / 設定主題色 (ocean violet emerald sunset)
   dashboard           顯示終端機儀表板（不互動）
 
@@ -419,12 +469,14 @@ Usage: ezmcp [command] [options]
   params [name value] list / set framework options (- clears, params reset clears all)
   command             print the launch command
   monitor [--once]    live resource monitor
-  agent <opencode|hermes|aider>  write agent config (--dry-run previews)
+  deploy [--expose local|lan|public] [--url https://..] [--port 8787]  build the deploy bundle
+  gateway             key-checking forwarder
+  agent <opencode|hermes|aider>  edit agent config (--dry-run previews)
   install [id|all]    list components / install by script (asks first; --dry-run only shows it)
   download <repo> [quant] download a model for the current framework (asks first)
   search [text]       search Hugging Face  --task --library --language --license --params --sort
   files <repo>        list builds, sizes and run commands
-  lang zh|en          set language
+  lang auto|zh|en     set language (auto follows the system)
   theme [name]        show / set the theme (ocean violet emerald sunset)
   dashboard           print the terminal dashboard (non-interactive)
 

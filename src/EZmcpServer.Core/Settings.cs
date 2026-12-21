@@ -42,6 +42,9 @@ public static class Settings
     public static string Theme { get; set; } = "ocean";
     /// <summary>GUI animations (flowing gradient, page transitions).</summary>
     public static bool Motion { get; set; } = true;
+    /// <summary>false = simple mode (people + public access), true = every option.</summary>
+    public static bool Advanced { get; set; }
+    public static int Users { get; set; } = 1;
 
     public static void Load()
     {
@@ -52,6 +55,8 @@ public static class Settings
             var r = doc.RootElement;
             if (r.TryGetProperty("lang", out var p) && L.TryParse(p.GetString(), out var l)) { SavedLang = l; L.Set(l, persist: false); }
             if (r.TryGetProperty("theme", out var t) && Themes.Find(t.GetString()) is { } th) Theme = th.Id;
+            if (r.TryGetProperty("advanced", out var ad) && ad.ValueKind is JsonValueKind.True or JsonValueKind.False) Advanced = ad.GetBoolean();
+            if (r.TryGetProperty("users", out var us) && us.TryGetInt32(out var nu) && nu is >= 1 and <= 64) Users = nu;
             if (r.TryGetProperty("motion", out var m) && m.ValueKind is JsonValueKind.True or JsonValueKind.False) Motion = m.GetBoolean();
         }
         catch { /* ignore broken settings */ }
@@ -62,7 +67,7 @@ public static class Settings
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(File_, JsonSerializer.Serialize(new { lang = SavedLang is null ? null : SavedLang == Lang.Zh ? "zh" : "en", theme = Theme, motion = Motion }));
+            File.WriteAllText(File_, JsonSerializer.Serialize(new { lang = SavedLang is null ? null : SavedLang == Lang.Zh ? "zh" : "en", theme = Theme, motion = Motion, advanced = Advanced, users = Users }));
         }
         catch { }
     }

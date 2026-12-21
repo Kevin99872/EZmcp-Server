@@ -15,11 +15,11 @@ public partial class MainWindow
     /// <summary>Kept on the window so filters survive theme / language changes.</summary>
     sealed class HubState
     {
-        public HfQuery Query = new() { Task = "text-generation" };
+        public HfQuery Query = new();
         public string Tab = "task";
         public List<HfModel> Results = new();
         public string? Next, Error;
-        public bool Loading, Searched;
+        public bool Loading, Searched, DroppedTask;
         public int Version, FileVersion;
         public HfModel? Selected;
         public List<HfVariant>? Variants;
@@ -231,13 +231,16 @@ public partial class MainWindow
             if (more && _hub.Next == null) return;
             var version = ++_hub.Version;
             q.Search = search.Text?.Trim();
-            _hub.Loading = true; _hub.Error = null; _hub.Searched = true;
+            _hub.Loading = true; _hub.Error = null; _hub.Searched = true; _hub.DroppedTask = false;
             if (!more) { _hub.Results.Clear(); _hub.Selected = null; RefreshDetail(); }
             RefreshActive(); RefreshResults();
             try
             {
-                var (models, next) = await HuggingFace.SearchAsync(more ? _hub.Next! : HuggingFace.BuildUrl(q));
+                List<HfModel> models; string? next; var dropped = false;
+                if (more) (models, next) = await HuggingFace.SearchAsync(_hub.Next!);
+                else (models, next, dropped) = await HuggingFace.FindAsync(q);
                 if (version != _hub.Version) return;          // a newer search replaced this one
+                if (dropped) { _hub.DroppedTask = true; RefreshActive(); RefreshFilters(); }
                 _hub.Results.AddRange(models); _hub.Next = next;
             }
             catch (Exception ex) { if (version != _hub.Version) return; _hub.Error = ex.Message; }
@@ -353,6 +356,7 @@ public partial class MainWindow
         void RefreshResults()
         {
             results.Children.Clear();
+            if (_hub.DroppedTask) results.Children.Add(Muted(L.T("hub.dropped")));
             if (_hub.Error != null) results.Children.Add(Muted(L.T("hub.error", _hub.Error)));
             foreach (var m in _hub.Results)
             {

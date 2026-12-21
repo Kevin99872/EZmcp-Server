@@ -22,6 +22,8 @@ An easy installer for existing MCP servers, focused on local LLM tooling. Ships 
 | ![安裝元件](docs/screenshots/gui-install.png) | |
 | **代理工具 Agents** | **資源監看 Monitor** |
 | ![代理工具](docs/screenshots/gui-agents.png) | ![資源監看](docs/screenshots/gui-monitor.png) |
+| **部署整合包 Deploy** | |
+| ![部署整合包](docs/screenshots/gui-deploy.png) | |
 | **設定 > 主題 Theme** | **設定 > 語言 Language** |
 | ![主題](docs/screenshots/gui-theme.png) | ![語言](docs/screenshots/gui-language.png) |
 
@@ -39,7 +41,9 @@ An easy installer for existing MCP servers, focused on local LLM tooling. Ships 
 - **多顯卡**：自動偵測所有顯卡供選擇（預設為顯存最大的獨立顯卡）。Strata 例外：可複選多張卡，或交由 Strata 自動分配。
 - **安裝元件**（設定頁）：勾選缺少的工具與框架，看過腳本後確認，在終端機視窗逐步安裝並提示下一步。Windows 用 winget 與官方下載點（KoboldCpp、Strata），vLLM / SGLang 裝在 WSL。
 - **下載模型**：模型庫的每個版本可直接下載（ollama pull 或 `hf download`），下載前顯示大小與指令。
-- **代理工具**：為 OpenCode、Hermes Agent、Aider 產生並放置設定檔（合併現有內容、先備份、預覽時遮蔽金鑰），附啟動腳本；也可從安裝元件頁安裝這三個工具。OpenCode 不會覆蓋你原本的預設模型，用 `/models` 切換到 `ezmcp/...`。
+- **代理工具**：依官方文件自動修改 OpenCode（2.x 格式，偵測到 1.x 指令列版本時用舊格式）、Hermes Agent、Aider 的設定。只新增本工具的欄位，原有設定與預設模型保留、原檔先備份，畫面只顯示新增內容；附啟動腳本，也可從安裝元件頁安裝這三個工具。
+- **自動語言**：預設跟隨本機語言，中文系統顯示中文，其他一律英文（含使用者端整合包的執行訊息）；可在語言設定或用 `lang auto|zh|en` 切換。
+- **部署整合包**：一鍵產生 `client.zip`（使用者端解壓縮後執行 `deploy.cmd` / `deploy.sh`，寫入 OpenCode、Hermes、Aider 與 MCP 伺服器設定）和伺服器啟動腳本。模型伺服器留在本機，使用者經由需要金鑰的閘道連線。連線範圍可選僅本機（預設）、區域網路、公開外網（需另外確認；使用 Tailscale Funnel 或你自己的 https 反向代理）。整合包內含金鑰，請當密碼保管。
 - **資源監看**：CPU、記憶體、各張 NVIDIA 顯卡使用率 / 顯存 / 溫度 / 功耗，以及執行中的模型程序。
 - **參數設定**：依框架列出可調參數，即時產生啟動指令（只顯示與複製，不會自動執行）。
 - **優化**：依硬體建議 `OLLAMA_*` 環境變數。
@@ -79,7 +83,9 @@ dotnet run --project src/EZmcpServer.Cli
 | `params [name value]`, `params reset` | 列出 / 設定框架參數（值給 `-` 清除） |
 | `command` | 印出目前的啟動指令 |
 | `monitor [--once]` | 即時資源監看 |
-| `agent opencode\|hermes\|aider` | 寫入代理工具設定（`--dry-run` 只預覽） |
+| `deploy [--expose local\|lan\|public] [--url] [--port]` | 產生部署整合包 |
+| `gateway` | 需要金鑰的轉發閘道（由啟動腳本呼叫） |
+| `agent opencode\|hermes\|aider` | 自動修改代理工具設定（`--dry-run` 只預覽） |
 | `install [id\|all]` | 列出 / 以腳本安裝缺少的元件（先確認；`--dry-run` 只顯示腳本） |
 | `download <repo> [quant]` | 下載目前框架要用的模型（先確認） |
 
@@ -97,7 +103,7 @@ dotnet run --project src/EZmcpServer.Cli
 ## 限制 Limitations
 
 - 目前只在 Windows 上測試過。
-- mtplx / oMLX / mlx-lm 僅支援 Apple Silicon；啟動指令只產生不執行。安裝腳本（Windows 版）只通過語法與模擬執行測試、下載指令只做過預覽，皆尚未實際安裝驗證；macOS / Linux 版未測試。代理工具設定依官方文件撰寫，尚未用實際的工具啟動驗證。
+- mtplx / oMLX / mlx-lm 僅支援 Apple Silicon；啟動指令只產生不執行。安裝腳本（Windows 版）只通過語法與模擬執行測試、下載指令只做過預覽，皆尚未實際安裝驗證；macOS / Linux 版未測試。代理工具設定依官方文件撰寫，尚未用實際的工具啟動驗證。部署閘道只在本機測過，區域網路與外網（Tailscale Funnel）連線尚未實測。
 - 參數名稱取自各框架 2026-12 的官方文件或原始碼，產生的指令尚未在各框架上實際執行驗證。
 - 顯卡偵測已在 NVIDIA + Intel 內顯上測過；AMD 與 Linux、macOS 路徑未測試。
 - 框架、模型與顯卡的選擇存在本工具設定中，不會寫入 MCP 用戶端設定。

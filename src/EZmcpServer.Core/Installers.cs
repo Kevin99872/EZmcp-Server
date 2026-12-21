@@ -70,22 +70,26 @@ public static class Installers
         "$distro = (wsl.exe -l -q) 2>$null",
         "if ($LASTEXITCODE -ne 0 -or -not $distro) {",
         "    wsl.exe --install",
-        "    Write-Host " + Quote("WSL 已開始安裝。請重新開機並完成 Ubuntu 帳號設定，然後回來再執行一次本項目。 / WSL setup started: reboot, create the Ubuntu user, then run this item again."),
+        "    Write-Host __WSL__",
         "    $global:LASTEXITCODE = 1",
         "} else {",
-        $"    wsl.exe -- bash -lc '{bash}'",
+        $"    wsl.exe -e bash -lc '{bash}'",
         "}");
 
     static string Quote(string s) => "'" + s.Replace("'", "''") + "'";
 
     public static readonly List<Component> All = new()
     {
-        new("opencode", "OpenCode", "agent", new[] { "opencode" }, "https://opencode.ai", "npm install -g opencode-ai", "npm install -g opencode-ai", "npm install -g opencode-ai",
+        new("opencode", "OpenCode", "agent", new[] { "opencode" }, "https://opencode.ai", "npm install -g @opencode/cli", "npm install -g @opencode/cli", "npm install -g @opencode/cli",
             GuideZh: "需要 Node.js（沒有的話請一併勾選）。", GuideEn: "Needs Node.js (tick it too if missing)."),
         new("hermes", "Hermes Agent", "agent", new[] { "hermes" }, "https://github.com/NousResearch/hermes-agent", Windows: HermesWin, Mac: HermesSh, Linux: HermesSh,
             GuideZh: "下載並執行 Hermes 官方安裝腳本。", GuideEn: "Downloads and runs the official Hermes install script."),
         new("aider", "Aider", "agent", new[] { "aider" }, "https://aider.chat", "uv tool install aider-chat", "uv tool install aider-chat", "uv tool install aider-chat",
             GuideZh: "需要 uv（沒有的話請一併勾選）。", GuideEn: "Needs uv (tick it too if missing)."),
+
+        new("tailscale", "Tailscale", "base", new[] { "tailscale" }, "https://tailscale.com/download",
+            "winget install --id Tailscale.Tailscale -e", "brew install --cask tailscale-app", "curl -fsSL https://tailscale.com/install.sh | sh",
+            GuideZh: "只有「公開到外網」需要。安裝後請登入，並依提示啟用 Funnel。", GuideEn: "Only needed for public exposure. Sign in afterwards and enable Funnel when asked."),
 
         new("node", "Node.js (npx)", "base", new[] { "node" }, "https://nodejs.org", Winget("OpenJS.NodeJS.LTS"), "brew install node"),
         new("uv", "uv (uvx)", "base", new[] { "uvx", "uv" }, "https://docs.astral.sh/uv/", Winget("astral-sh.uv"), "brew install uv",
@@ -145,7 +149,9 @@ public static class Installers
                 // pick up anything an earlier step added to PATH
                 sb.AppendLine("$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')");
                 sb.AppendLine("$global:LASTEXITCODE = 0");
-                sb.AppendLine(c.Command!.Replace("\n", Environment.NewLine));
+                sb.AppendLine(c.Command!.Replace("\n", Environment.NewLine).Replace("__WSL__", Quote(L.Pick(
+                    "WSL 已開始安裝。請重新開機並完成 Ubuntu 帳號設定，然後回來再執行一次本項目。",
+                    "WSL setup started: reboot, create the Ubuntu user, then run this item again."))));
                 sb.AppendLine("if ($LASTEXITCODE -eq 0) {");
                 sb.AppendLine($"    New-Item -ItemType Directory -Force {Quote(Path.GetDirectoryName(Marker(c.Id))!)} | Out-Null");
                 // PATH-visible tools are re-probed instead, so only WSL installs need a marker
@@ -156,7 +162,10 @@ public static class Installers
             else
             {
                 sb.AppendLine($"echo; echo '{title}'");
-                sb.AppendLine(c.Command!);
+                // the venv is not on PATH, so leave the same marker the Windows script does
+                var mark = c.Id is "vllm" or "sglang"
+                    ? $" && mkdir -p '{Path.GetDirectoryName(Marker(c.Id))}' && echo ok > '{Marker(c.Id)}'" : "";
+                sb.AppendLine(c.Command! + mark);
             }
         }
         if (win) sb.AppendLine($"Write-Host ''").AppendLine($"Write-Host {Quote(L.T("inst.path"))}");

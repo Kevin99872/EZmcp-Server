@@ -236,6 +236,10 @@ public static class Launch
         foreach (var p in list.Where(p => p.Scope == ParamScope.Env && values.ContainsKey(p.Key)))
             lines.Add(EnvLine(p.Key, values[p.Key]));
 
+        // Windows variables do not cross into WSL unless listed in WSLENV
+        if (OperatingSystem.IsWindows() && fw.Id is "vllm" or "sglang" && File.Exists(Installers.Marker(fw.Id)) && lines.Count > 0)
+            lines.Add(EnvLine("WSLENV", string.Join(":", lines.Select(l => l["$env:".Length..l.IndexOf('=')]))));
+
         var flags = string.Concat(list.Where(p => p.Scope == ParamScope.Flag && values.ContainsKey(p.Key))
             .Select(p => p.Kind == ParamKind.Switch ? " " + p.Key : $" {p.Key} {Quote(values[p.Key])}"));
         var m = model == null ? "<model>" : Quote(model);

@@ -83,13 +83,25 @@ public static class HuggingFace
             var when = DateTime.TryParse(Str("lastModified") ?? Str("createdAt"), out var d) ? d : (DateTime?)null;
             list.Add(new HfModel(Str("id") ?? "", Num("downloads"), Num("likes"), Str("pipeline_tag"), when, license));
         }
-        string? next = null;
-        if (res.Headers.TryGetValues("Link", out var links))
-        {
-            var match = Regex.Match(string.Join(",", links), "<([^>]+)>;\\s*rel=\"next\"");
-            if (match.Success && match.Groups[1].Value.StartsWith(Api, StringComparison.Ordinal)) next = match.Groups[1].Value;
-        }
-        return (list, next);
+        return (list, NextPage(res));
+    }
+
+    static string? NextPage(HttpResponseMessage res)
+    {
+        if (!res.Headers.TryGetValues("Link", out var links)) return null;
+        var match = Regex.Match(string.Join(",", links), "<([^>]+)>;\\s*rel=\"next\"");
+        return match.Success && match.Groups[1].Value.StartsWith(Api, StringComparison.Ordinal) ? match.Groups[1].Value : null;
+    }
+
+    /// <summary>First page of a search. A keyword that finds nothing inside the task category is retried
+    /// without it (many repos carry no or another task); q.Task is then cleared so the UI shows that.</summary>
+    public static async Task<(List<HfModel> Models, string? Next, bool DroppedTask)> FindAsync(HfQuery q, CancellationToken ct = default)
+    {
+        var (models, next) = await SearchAsync(BuildUrl(q), ct);
+        if (models.Count > 0 || q.Task == null || string.IsNullOrWhiteSpace(q.Search)) return (models, next, false);
+        q.Task = null;
+        (models, next) = await SearchAsync(BuildUrl(q), ct);
+        return (models, next, true);
     }
 
     /// <summary>The website's filter taxonomy (tasks by domain, libraries, languages, licenses, other).</summary>
@@ -139,11 +151,19 @@ public static class HuggingFace
     public static async Task<List<HfVariant>> VariantsAsync(string repo, string format, CancellationToken ct = default)
     {
         if (!Regex.IsMatch(repo, @"^[\w.\-]+(/[\w.\-]+)?$")) throw new ArgumentException("bad repo id");
-        using var doc = JsonDocument.Parse(await Http.GetStringAsync($"{Api}models/{repo}/tree/main?recursive=true", ct));
-        var files = doc.RootElement.EnumerateArray()
-            .Where(f => f.GetProperty("type").GetString() == "file")
-            .Select(f => (Path: f.GetProperty("path").GetString()!, Size: f.GetProperty("size").GetInt64()))
-            .ToList();
+        // the file list is paged: read every page, or large repos lose builds
+        var files = new List<(string Path, long Size)>();
+        string? url = $"{Api}models/{repo}/tree/main?recursive=true";
+        for (var page = 0; url != null && page < 100; page++)
+        {
+            using var res = await Http.GetAsync(url, ct);
+            res.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            files.AddRange(doc.RootElement.EnumerateArray()
+                .Where(f => f.GetProperty("type").GetString() == "file")
+                .Select(f => (f.GetProperty("path").GetString()!, f.GetProperty("size").GetInt64())));
+            url = NextPage(res);
+        }
         return Group(files, format);
     }
 

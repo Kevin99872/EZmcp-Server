@@ -13,7 +13,7 @@ public partial class MainWindow
     Control BuildAgents()
     {
         var fw = Frameworks.Current;
-        var ep = Agents.DefaultEndpoint(fw);
+        var ep = Agents.DefaultEndpoint(fw, _env);
         var agent = new ComboBox { ItemsSource = Agents.All.Select(a => a.Name).ToList(), SelectedIndex = 0, MinWidth = 220 };
         var url = new TextBox { Text = ep.BaseUrl, Width = 320 };
         var model = new TextBox { Text = ep.Model, Width = 420, PlaceholderText = L.T("models.pick") };
@@ -25,18 +25,18 @@ public partial class MainWindow
         var preview = new TextBox { IsReadOnly = true, AcceptsReturn = true, MaxHeight = 360, FontFamily = new FontFamily("Cascadia Mono,Consolas,Menlo,monospace") };
         var status = Muted("");
         status.TextWrapping = TextWrapping.Wrap;
-        var write = new Button { Content = L.T("agent.write"), IsEnabled = false }; write.Classes.Add("primary");
+        var write = new Button { Content = L.T("agent.write") }; write.Classes.Add("primary");
         AgentPlan? plan = null;
         Endpoint? planned = null;
         Agent Chosen() => Agents.All[Math.Max(agent.SelectedIndex, 0)];
-        void Invalidate() { plan = null; write.IsEnabled = false; preview.Text = ""; status.Text = ""; }
+        void Invalidate() { plan = null; preview.Text = ""; status.Text = ""; }
 
         agent.SelectionChanged += (_, _) => { servers.IsEnabled = Chosen().SupportsMcp; Invalidate(); };
         foreach (var box in new[] { url, model, context }) box.TextChanged += (_, _) => Invalidate();
         foreach (var c in checks) c.IsCheckedChanged += (_, _) => Invalidate();
 
         var show = new Button { Content = L.T("agent.preview") }; show.Classes.Add("ghost");
-        show.Click += (_, _) =>
+        void Preview()
         {
             Invalidate();
             if (_env == null) { status.Text = L.T("log.running"); return; }
@@ -46,21 +46,22 @@ public partial class MainWindow
                 var chosen = checks.Where(c => c.IsChecked == true).Select(c => (McpServerDef)c.Tag!).ToList();
                 plan = Agents.Plan(Chosen(), endpoint, chosen, _env);
                 planned = endpoint;
-                preview.Text = plan.Preview;
+                preview.Text = plan.Changes;
                 status.Text = L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path);
-                write.IsEnabled = true;
             }
             catch (Exception ex) { status.Text = ex.Message; }
-        };
+        }
+        show.Click += (_, _) => Preview();
         write.Click += (_, _) =>
         {
+            Preview();      // plan from what is on screen now
             if (plan == null) return;
             try
             {
                 var backup = Agents.Apply(plan);
                 var start = Agents.WriteStartScript(Chosen(), Frameworks.Current, _env?.Gpu, planned!);
                 status.Text = L.T("agent.done", plan.Path, start) + (backup == null ? "" : "\n" + L.T("agent.backup", backup));
-                write.IsEnabled = false;
+                plan = null;
             }
             catch (Exception ex) { status.Text = ex.Message; }
         };

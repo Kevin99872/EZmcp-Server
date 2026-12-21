@@ -7,7 +7,7 @@ namespace EZmcpServer.Cli;
 /// <summary>Terminal "desktop" UI: themed panels, gradient title, arrow-key menus. Mirrors the GUI sidebar.</summary>
 public static class Tui
 {
-    enum Act { Quick, Image, Text, Custom, Models, Optimize, Detect, Lang, Theme, Hub, Gpu, Params, Install, Agents, Monitor, Exit }
+    enum Act { Quick, Image, Text, Custom, Models, Optimize, Detect, Lang, Theme, Hub, Gpu, Params, Install, Agents, Monitor, Deploy, Exit }
     record Item(Act Act, string Label);
 
     static ThemeDef Th => Themes.Current;
@@ -104,7 +104,7 @@ public static class Tui
 
             var prompt = new SelectionPrompt<Item>()
                 .Title($"[bold]{Markup.Escape(L.T("menu.choose"))}[/]  [grey]{Markup.Escape(L.T("tui.hint.menu"))}[/]")
-                .PageSize(24).WrapAround()
+                .PageSize(26).WrapAround()
                 .Mode(SelectionMode.Leaf)
                 .HighlightStyle(new Style(Color.Black, Ca, Decoration.Bold))
                 .UseConverter(i => Markup.Escape(i.Label))
@@ -122,6 +122,7 @@ public static class Tui
                     new Item(Act.Gpu, L.T("gpu.pick")),
                     new Item(Act.Params, L.T("menu.params")),
                     new Item(Act.Agents, L.T("menu.agents")),
+                    new Item(Act.Deploy, L.T("menu.deploy")),
                     new Item(Act.Monitor, L.T("menu.monitor")),
                     new Item(Act.Optimize, L.T("menu.optimize")),
                     new Item(Act.Detect, L.T("menu.detect")),
@@ -134,25 +135,31 @@ public static class Tui
                 })
                 .AddChoices(new Item(Act.Exit, L.T("menu.exit")));
 
-            switch (AnsiConsole.Prompt(prompt).Act)
+            var act = AnsiConsole.Prompt(prompt).Act;
+            try
             {
-                case Act.Quick: await BuildFlow(L.T("menu.quick"), Catalog.QuickSet(), quick: true, env); break;
-                case Act.Image: await BuildFlow(L.T("menu.t2i"), Catalog.ByType("image"), false, env); break;
-                case Act.Text: await BuildFlow(L.T("menu.text"), Catalog.ByType("text"), false, env); break;
-                case Act.Custom: await BuildFlow(L.T("menu.custom"), Catalog.All(), false, env, allowPath: true); break;
-                case Act.Models: env = await ModelsFlow(env); break;
-                case Act.Hub: await HubFlow(env); break;
-                case Act.Gpu: AnsiConsole.Clear(); Banner(L.T("gpu.pick")); GpuFlow(env); break;
-                case Act.Optimize: OptimizeFlow(env); break;
-                case Act.Detect: env = await Scan(); AnsiConsole.Clear(); Banner(L.T("menu.detect")); Dashboard(env); Pause(); break;
-                case Act.Lang: LangFlow(); break;
-                case Act.Theme: ThemeFlow(); break;
-                case Act.Params: ParamsFlow(env); break;
-                case Act.Install: await InstallFlow(); env = await Scan(); break;
-                case Act.Agents: AgentFlow(env); break;
-                case Act.Monitor: await MonitorFlow(); break;
-                default: return 0;
+                switch (act)
+                {
+                    case Act.Quick: await BuildFlow(L.T("menu.quick"), Catalog.QuickSet(), quick: true, env); break;
+                    case Act.Image: await BuildFlow(L.T("menu.t2i"), Catalog.ByType("image"), false, env); break;
+                    case Act.Text: await BuildFlow(L.T("menu.text"), Catalog.ByType("text"), false, env); break;
+                    case Act.Custom: await BuildFlow(L.T("menu.custom"), Catalog.All(), false, env, allowPath: true); break;
+                    case Act.Models: env = await ModelsFlow(env); break;
+                    case Act.Hub: await HubFlow(env); break;
+                    case Act.Gpu: AnsiConsole.Clear(); Banner(L.T("gpu.pick")); GpuFlow(env); break;
+                    case Act.Optimize: OptimizeFlow(env); break;
+                    case Act.Detect: env = await Scan(); AnsiConsole.Clear(); Banner(L.T("menu.detect")); Dashboard(env); Pause(); break;
+                    case Act.Lang: LangFlow(); break;
+                    case Act.Theme: ThemeFlow(); break;
+                    case Act.Params: ParamsFlow(env); break;
+                    case Act.Install: await InstallFlow(); env = await Scan(); break;
+                    case Act.Agents: AgentFlow(env); break;
+                    case Act.Deploy: await DeployFlow(env); break;
+                    case Act.Monitor: await MonitorFlow(); break;
+                    default: return 0;
+                }
             }
+            catch (Exception ex) { AnsiConsole.MarkupLine($"[red]{Markup.Escape(ex.Message)}[/]"); Pause(); }
         }
     }
 
@@ -286,7 +293,7 @@ public static class Tui
             .AddChoices(missing));
         if (picked.Count == 0) return;
 
-        var script = Installers.Script(picked.OrderBy(Installers.All.IndexOf).ToList());
+        var script = Installers.Script(Installers.Ordered(picked));
         AnsiConsole.Write(Block(L.T("inst.script"), new Text(script)));
         if (!AnsiConsole.Confirm(Markup.Escape(L.T("inst.confirm") + "?"), false)) return;
         await Scripts.RunHereAsync("install", script);
@@ -299,7 +306,7 @@ public static class Tui
         Banner(L.T("menu.agents"));
         PrintHint("help.agents");
         var agent = AnsiConsole.Prompt(Menu(L.T("agent.tool"), "", Agents.All, a => a.Name));
-        var ep = Agents.DefaultEndpoint(Frameworks.Current);
+        var ep = Agents.DefaultEndpoint(Frameworks.Current, env);
         string Ask(string label, string value)
         {
             var prompt = new TextPrompt<string>(Markup.Escape(label) + ":").AllowEmpty();
@@ -327,14 +334,11 @@ public static class Tui
         {
             var endpoint = new Endpoint(url, model, int.TryParse(context, out var n) && n > 0 ? n : null);
             var plan = Agents.Plan(agent, endpoint, servers, env);
-            AnsiConsole.Write(Block(L.T("agent.file"), new Text(plan.Preview)));
+            AnsiConsole.Write(Block(L.T("agent.file"), new Text(plan.Changes)));
             AnsiConsole.WriteLine(L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path));
-            if (AnsiConsole.Confirm(Markup.Escape(L.T("agent.write") + "?"), false))
-            {
-                var backup = Agents.Apply(plan);
-                AnsiConsole.WriteLine(L.T("agent.done", plan.Path, Agents.WriteStartScript(agent, Frameworks.Current, env.Gpu, endpoint)));
-                if (backup != null) AnsiConsole.WriteLine(L.T("agent.backup", backup));
-            }
+            var backup = Agents.Apply(plan);
+            AnsiConsole.WriteLine(L.T("agent.done", plan.Path, Agents.WriteStartScript(agent, Frameworks.Current, env.Gpu, endpoint)));
+            if (backup != null) AnsiConsole.WriteLine(L.T("agent.backup", backup));
         }
         catch (Exception ex) { AnsiConsole.MarkupLine($"[red]{Markup.Escape(ex.Message)}[/]"); }
         Pause();
@@ -379,6 +383,44 @@ public static class Tui
         }
         var lines = s.Loaded.Select(m => "ollama: " + m).Concat(s.Processes.Select(p => $"{p.Name} (PID {p.Pid})  {p.MemGb} GB")).ToList();
         return new Rows(table, new Text(lines.Count == 0 ? L.T("mon.none") : string.Join("\n", lines)));
+    }
+
+    static async Task DeployFlow(EnvInfo env)
+    {
+        AnsiConsole.Clear();
+        Banner(L.T("menu.deploy"));
+        PrintHint("help.deploy");
+        var advanced = AnsiConsole.Prompt(Menu(L.T("mode.title"), "", new[] { false, true }, x => L.T(x ? "mode.advanced" : "mode.simple") + "  -  " + L.T(x ? "mode.advanced.desc" : "mode.simple.desc"))) ;
+        Settings.Advanced = advanced; Settings.Save();
+        if (!advanced)
+        {
+            var count = AnsiConsole.Prompt(Menu(L.T("mode.users"), "", Simple.UserChoices, n => L.T("mode.people", n) + (n == Settings.Users ? "  *" : "")));
+            Settings.Users = count; Settings.Save();
+            var done = Simple.Apply(Frameworks.Current, count);
+            AnsiConsole.MarkupLine($"[grey]{Markup.Escape(done.Count == 0 ? L.T("mode.nouser") : L.T("mode.applied", count, string.Join(", ", done)))}[/]");
+        }
+        var exposure = AnsiConsole.Prompt(Menu(L.T("deploy.expose"), "", new List<Exposure> { Exposure.Local, Exposure.Lan, Exposure.Public },
+            x => L.T("deploy." + x.ToString().ToLowerInvariant())));
+        string? url = null;
+        if (exposure == Exposure.Lan) AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("deploy.warnlan"))}[/]");
+        if (exposure == Exposure.Public)
+        {
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("deploy.warnpublic"))}[/]");
+            if (!AnsiConsole.Confirm(Markup.Escape(L.T("deploy.accept")), false)) return;
+            if (advanced) url = AnsiConsole.Prompt(new TextPrompt<string>(Markup.Escape($"{L.T("deploy.url")} ({L.T("deploy.urlhint")}):")).AllowEmpty());
+        }
+        var port = advanced ? AnsiConsole.Prompt(new TextPrompt<int>(Markup.Escape(L.T("deploy.port")) + ":").DefaultValue(Deploy.DefaultPort)) : Deploy.DefaultPort;
+        try
+        {
+            var fw = Frameworks.Current;
+            var servers = Catalog.All().Where(s => s.Verified && s.Recommended).ToList();
+            var result = await Deploy.BuildAsync(new DeployOptions(exposure, port, url, Agents.DefaultEndpoint(fw, env), Agents.All, servers), fw, env);
+            AnsiConsole.WriteLine(L.T("deploy.done", result.ClientZip, result.ServerScript, result.ClientUrl));
+            AnsiConsole.WriteLine(L.T("deploy.keynote", Deploy.KeyFile));
+        }
+        catch (Exception ex) { AnsiConsole.MarkupLine($"[red]{Markup.Escape(ex.Message)}[/]"); }
+        if (advanced) AnsiConsole.MarkupLine($"[grey]{Markup.Escape(L.T("mode.toparams") + ": " + L.T("menu.params"))}[/]");
+        Pause();
     }
 
     static void ParamsFlow(EnvInfo env)
@@ -465,7 +507,7 @@ public static class Tui
     // ------------------------------------------------------------ model hub (huggingface.co/models)
     static async Task HubFlow(EnvInfo env, string? task = null)
     {
-        var q = new HfQuery { Task = task ?? "text-generation", Limit = 15 };
+        var q = new HfQuery { Task = task, Limit = 15 };
         while (true)
         {
             var fw = Frameworks.Current;
@@ -529,13 +571,19 @@ public static class Tui
 
     static async Task HubResults(EnvInfo env, HfQuery q)
     {
-        var url = HuggingFace.BuildUrl(q);
+        string? url = null;
         var found = new List<HfModel>();
         try
         {
             while (true)
             {
-                var (page, next) = await AnsiConsole.Status().Spinner(Spinner.Known.Dots).SpinnerStyle(Accent).StartAsync(L.T("hub.loading"), _ => HuggingFace.SearchAsync(url));
+                var (page, next, dropped) = await AnsiConsole.Status().Spinner(Spinner.Known.Dots).SpinnerStyle(Accent).StartAsync(L.T("hub.loading"), async _ =>
+                {
+                    if (url == null) return await HuggingFace.FindAsync(q);
+                    var (more, after) = await HuggingFace.SearchAsync(url);
+                    return (Models: more, Next: after, DroppedTask: false);
+                });
+                if (dropped) AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("hub.dropped"))}[/]");
                 found.AddRange(page);
                 if (found.Count == 0) { AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(L.T("hub.none"))}[/]"); Pause(); return; }
 
@@ -663,8 +711,10 @@ public static class Tui
         AnsiConsole.Clear();
         Banner(L.T("menu.language"));
         PrintHint("help.lang");
-        var pick = AnsiConsole.Prompt(Menu(L.T("sec.lang"), "help.lang", new[] { Lang.Zh, Lang.En }, l => (l == L.Current ? "* " : "  ") + (l == Lang.Zh ? "中文" : "English")));
-        L.Set(pick);
+        var saved = Settings.SavedLang is { } l ? l.ToString().ToLowerInvariant() : "auto";
+        var pick = AnsiConsole.Prompt(Menu(L.T("sec.lang"), "help.lang", new[] { "auto", "zh", "en" },
+            x => (x == saved ? "* " : "  ") + (x == "auto" ? $"{L.T("lang.auto")} ({L.T("lang.follow")})" : x == "zh" ? "中文" : "English")));
+        if (pick == "auto") L.SetAuto(); else if (L.TryParse(pick, out var lang)) L.Set(lang);
     }
 
     static void ThemeFlow()

@@ -41,7 +41,7 @@ public static class Downloads
             "omlx" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".omlx", "models", repo.Split('/').Last()),
             _ => null,
         };
-        var include = fw.HfFilter != "gguf" ? "" : $" --include \"*{v.Quant ?? v.Name}*\"";
+        var include = fw.HfFilter != "gguf" ? "" : $" --include \"*{v.Quant ?? Path.GetFileNameWithoutExtension(v.Name)}*\"";
         var into = dir == null ? "" : $" --local-dir \"{dir}\"";
         lines.Add($"uvx --from huggingface_hub hf download {repo}{include}{into}");
 

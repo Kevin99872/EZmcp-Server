@@ -66,7 +66,7 @@ public static class ConfigWriter
         string? backup = null;
         if (File.Exists(path))
         {
-            backup = path + ".bak-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+            backup = path + ".bak-" + DateTime.Now.ToString("yyyyMMddHHmmssfff");
             File.Copy(path, backup, overwrite: false);
         }
         File.WriteAllText(path, root.ToJsonString(Pretty));
@@ -80,7 +80,7 @@ public static class ConfigWriter
     {
         var root = Read(path);
         if (root["mcpServers"] is not JsonObject s || !s.Remove(id)) return false;
-        File.Copy(path, path + ".bak-" + DateTime.Now.ToString("yyyyMMddHHmmss"));
+        File.Copy(path, path + ".bak-" + DateTime.Now.ToString("yyyyMMddHHmmssfff"));
         File.WriteAllText(path, root.ToJsonString(Pretty));
         return true;
     }

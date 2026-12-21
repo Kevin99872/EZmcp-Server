@@ -10,7 +10,7 @@ using EZmcpServer.Core;
 
 namespace EZmcpServer.App;
 
-public enum PageKind { Quick, Image, Text, Custom, Models, Optimize, Detect, Theme, Language, Browse, Params, Install, Agents, Monitor }
+public enum PageKind { Quick, Image, Text, Custom, Models, Optimize, Detect, Theme, Language, Browse, Params, Install, Agents, Monitor, Deploy }
 
 public partial class MainWindow : Window
 {
@@ -103,6 +103,7 @@ public partial class MainWindow : Window
             PageKind.Install => BuildInstall(),
             PageKind.Agents => BuildAgents(),
             PageKind.Monitor => BuildMonitor(),
+            PageKind.Deploy => BuildDeploy(),
             PageKind.Optimize => BuildOptimize(),
             PageKind.Theme => BuildTheme(),
             PageKind.Language => BuildLanguage(),
@@ -141,6 +142,7 @@ public partial class MainWindow : Window
         nav.Children.Add(Nav(L.T("menu.hub"), PageKind.Browse));
         nav.Children.Add(Nav(L.T("menu.params"), PageKind.Params));
         nav.Children.Add(Nav(L.T("menu.agents"), PageKind.Agents));
+        nav.Children.Add(Nav(L.T("menu.deploy"), PageKind.Deploy));
         nav.Children.Add(Nav(L.T("menu.monitor"), PageKind.Monitor));
         nav.Children.Add(Nav(L.T("menu.optimize"), PageKind.Optimize));
         nav.Children.Add(Nav(L.T("menu.detect"), PageKind.Detect));
@@ -212,9 +214,9 @@ public partial class MainWindow : Window
     Control BuildLanguage()
     {
         var tiles = new WrapPanel();
-        void Tile(string name, string sub, Lang lang)
+        void Tile(string name, string sub, Lang? lang)
         {
-            var on = L.Current == lang;
+            var on = Settings.SavedLang == lang;
             var b = new Button
             {
                 Width = 200, Height = 76, Margin = new Thickness(0, 0, 14, 14),
@@ -230,9 +232,10 @@ public partial class MainWindow : Window
                 },
             };
             if (on) b.Classes.Add("primary"); else b.Classes.Add("ghost");
-            b.Click += (_, _) => L.Set(lang);
+            b.Click += (_, _) => { if (lang is { } chosen) L.Set(chosen); else L.SetAuto(); };
             tiles.Children.Add(b);
         }
+        Tile(L.T("lang.auto"), L.T("lang.follow"), null);
         Tile("中文", "繁體中文", Lang.Zh);
         Tile("English", "English (US)", Lang.En);
 
