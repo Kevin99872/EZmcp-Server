@@ -58,8 +58,7 @@ public partial class MainWindow
             if (plan == null) return;
             try
             {
-                var backup = Agents.Apply(plan);
-                var start = Agents.WriteStartScript(Chosen(), Frameworks.Current, _env?.Gpu, planned!);
+                var (backup, start) = Workflow.ApplyAgent(Chosen(), plan, planned!, _env);
                 status.Text = L.T("agent.done", plan.Path, start) + (backup == null ? "" : "\n" + L.T("agent.backup", backup));
                 plan = null;
             }

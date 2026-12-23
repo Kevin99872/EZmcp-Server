@@ -320,7 +320,7 @@ public partial class MainWindow : Window
         {
             var t = new TextBlock
             {
-                Text = $"{(ok ? "●" : "○")} {name}{(extra != null ? " · " + extra : "")}",
+                Text = $"{(ok ? "[OK]" : "[--]")} {name}{(extra != null ? " · " + extra : "")}",
                 Foreground = ok ? Brushes.MediumSeaGreen : new SolidColorBrush(Color.Parse("#99FFFFFF")),
             };
             var c = new Border { Child = t }; c.Classes.Add("chip");
@@ -413,7 +413,36 @@ public partial class MainWindow : Window
         var runCard = Card(L.T("sec.run"), "help.run", btn, progress, log);
 
         var frameworkCard = FrameworkCard(_page switch { PageKind.Image => "text-to-image", PageKind.Text => "text-generation", _ => null });
-        return Page(title, desc, helpKey, EnvCard(), target, frameworkCard, methodCard, serversCard, runCard);
+        var cards = new List<Control> { EnvCard(), target, frameworkCard, methodCard, serversCard, runCard };
+        if (quick) cards.Insert(0, StepsCard());
+        return Page(title, desc, helpKey, cards.ToArray());
+    }
+
+    /// <summary>Checklist from nothing to a working setup; the button jumps to where the next step is done.</summary>
+    Control StepsCard()
+    {
+        var body = new StackPanel { Spacing = 8 };
+        body.Children.Add(Muted(L.T("log.running")));
+        async void Load()
+        {
+            if (_env == null) return;
+            var steps = await Readiness.CheckAsync(_env);
+            body.Children.Clear();
+            foreach (var (s, i) in steps.Select((s, i) => (s, i + 1)))
+                body.Children.Add(new TextBlock { Text = $"{(s.Done ? "\u2713" : i + ".")}  {s.Title}", Foreground = s.Done ? Brushes.MediumSeaGreen : Brushes.White });
+            body.Children.Add(new TextBlock { Text = Readiness.Next(steps), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold });
+            var target = steps.FirstOrDefault(s => !s.Done)?.Target ?? StepTarget.Agents;
+            var go = new Button { Content = L.T("step.go"), HorizontalAlignment = HorizontalAlignment.Left };
+            go.Classes.Add("primary");
+            go.Click += (_, _) => Show(target switch
+            {
+                StepTarget.Install => PageKind.Install, StepTarget.Models => PageKind.Models, StepTarget.Hub => PageKind.Browse,
+                StepTarget.Params => PageKind.Params, _ => PageKind.Agents,
+            });
+            body.Children.Add(go);
+        }
+        Load();
+        return Card(L.T("step.title"), null, body);
     }
 
     // ------------------------------------------------------------ models page
@@ -440,7 +469,7 @@ public partial class MainWindow : Window
             var flags = new List<string>();
             if (ModelAdvisor.IsInstalled(m.Tag, env)) flags.Add(L.T("models.installed"));
             if (m.Tag == rec) flags.Add(L.T("models.recommended"));
-            if (m.Tag == eff) flags.Add("★");
+            if (m.Tag == eff) flags.Add("*");
             listBox.Items.Add(new ListBoxItem
             {
                 Tag = m,
@@ -523,7 +552,7 @@ public partial class MainWindow : Window
     {
         var box = LogBox(); box.MaxHeight = 420; box.MinHeight = 260;
         box.Text = _env == null ? L.T("log.running") : Detector.Describe(_env);
-        var btn = new Button { Content = "↻  " + L.T("btn.refresh"), HorizontalAlignment = HorizontalAlignment.Left };
+        var btn = new Button { Content = L.T("btn.refresh"), HorizontalAlignment = HorizontalAlignment.Left };
         btn.Classes.Add("primary");
         btn.Click += async (_, _) => { btn.IsEnabled = false; box.Text = L.T("log.running"); await RefreshEnvAsync(); };
         return Page(L.T("menu.detect"), null, null, EnvCard(), Card(L.T("sec.report"), "help.detect", box, btn));

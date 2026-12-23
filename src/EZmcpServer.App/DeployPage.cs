@@ -45,22 +45,14 @@ public partial class MainWindow
             build.IsEnabled = false;
             try
             {
-                var fw = Frameworks.Current;
-                var applied = "";
-                if (!advanced)
-                {
-                    // simple mode: the people count fills in the options before the scripts are written
-                    var count = Simple.UserChoices[Math.Max(users.SelectedIndex, 0)];
-                    Settings.Users = count; Settings.Save();
-                    var done = Simple.Apply(fw, count);
-                    applied = (done.Count == 0 ? L.T("mode.nouser") : L.T("mode.applied", count, string.Join(", ", done))) + "\n\n";
-                }
-                var options = new DeployOptions((Exposure)Math.Max(expose.SelectedIndex, 0), advanced && int.TryParse(port.Text, out var n) ? n : Deploy.DefaultPort, advanced ? url.Text : null,
-                    Agents.DefaultEndpoint(fw, _env),
-                    advanced ? agents.Where(c => c.IsChecked == true).Select(c => (Agent)c.Tag!).ToList() : Agents.All,
-                    advanced ? servers.Where(c => c.IsChecked == true).Select(c => (McpServerDef)c.Tag!).ToList() : Catalog.All().Where(s => s.Verified && s.Recommended).ToList());
-                var result = await Deploy.BuildAsync(options, fw, _env);
-                status.Text = applied + L.T("deploy.done", result.ClientZip, result.ServerScript, result.ClientUrl) + "\n\n" + L.T("deploy.keynote", Deploy.KeyFile);
+                int? count = advanced ? null : Simple.UserChoices[Math.Max(users.SelectedIndex, 0)];
+                var request = advanced
+                    ? new DeployRequest((Exposure)Math.Max(expose.SelectedIndex, 0), null, int.TryParse(port.Text, out var n) ? n : 0, url.Text,
+                        agents.Where(c => c.IsChecked == true).Select(c => (Agent)c.Tag!).ToList(),
+                        servers.Where(c => c.IsChecked == true).Select(c => (McpServerDef)c.Tag!).ToList())
+                    : new DeployRequest((Exposure)Math.Max(expose.SelectedIndex, 0), count);
+                var (result, note) = await Workflow.DeployAsync(request, _env);
+                status.Text = (note == null ? "" : note + "\n\n") + L.T("deploy.done", result.ClientZip, result.ServerScript, result.ClientUrl) + "\n\n" + L.T("deploy.keynote", Deploy.KeyFile);
             }
             catch (Exception ex) { status.Text = ex.Message; }
             Update();

@@ -75,7 +75,7 @@ public static class Detector
         if (e.Gpus.Count == 0) sb.AppendLine($"{L.T("env.gpu")}: {L.T("env.none")}");
         foreach (var g in e.Gpus) sb.AppendLine($"{L.T("env.gpu")} {(g.CudaIndex?.ToString() ?? "-")}: {g.Label}{(g.Key == e.Gpu?.Key ? "  *" : "")}");
         foreach (var (n, p) in e.Tools)
-            sb.AppendLine($"  {n,-8} {(p == null ? "✗ " + L.T("env.missing") : "✓ " + p)}");
+            sb.AppendLine($"  {n,-8} {(p == null ? "[--] " + L.T("env.missing") : "[OK] " + p)}");
         sb.AppendLine($"{L.T("env.ollama.run")}: {(e.OllamaRunning ? L.T("env.running") : L.T("env.stopped"))}");
         if (e.OllamaModels.Count > 0) sb.AppendLine($"{L.T("env.models")}: {string.Join(", ", e.OllamaModels)}");
         if (!e.IsAppleSilicon) sb.AppendLine(L.T("env.mlx.na"));

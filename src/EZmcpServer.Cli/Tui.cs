@@ -76,8 +76,10 @@ public static class Tui
 
         var (gb, basis) = ModelAdvisor.Budget(e);
         var (eff, isAuto) = ModelAdvisor.Effective(e);
+        // the recommended tag is an ollama name; other frameworks only show what was picked for them
+        if (isAuto && Frameworks.Current.Id != "ollama") (eff, isAuto) = (L.T("models.pick"), false);
         var model = new Rows(
-            new Markup($"[bold {Ca.ToMarkup()}]{Markup.Escape(eff)}[/]  [grey]{Markup.Escape(isAuto ? L.T("models.auto") : L.T("models.manual"))}[/]"),
+            new Markup($"[bold {Ca.ToMarkup()}]{Markup.Escape(eff)}[/]  [grey]{Markup.Escape(isAuto ? L.T("models.auto") : ModelSettings.Load() == null ? Frameworks.Current.Name : L.T("models.manual"))}[/]"),
             new Markup($"[grey]{Markup.Escape(L.T("models.budget", gb, L.T("models.basis." + basis)))}[/]"));
 
         var grid = new Grid().AddColumn().AddColumn();
@@ -100,6 +102,7 @@ public static class Tui
             AnsiConsole.Clear();
             Banner();
             Dashboard(env);
+            AnsiConsole.MarkupLine($"[bold]{Markup.Escape(Readiness.Next(await Readiness.CheckAsync(env)))}[/]");
             AnsiConsole.WriteLine();
 
             var prompt = new SelectionPrompt<Item>()
@@ -336,8 +339,8 @@ public static class Tui
             var plan = Agents.Plan(agent, endpoint, servers, env);
             AnsiConsole.Write(Block(L.T("agent.file"), new Text(plan.Changes)));
             AnsiConsole.WriteLine(L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path));
-            var backup = Agents.Apply(plan);
-            AnsiConsole.WriteLine(L.T("agent.done", plan.Path, Agents.WriteStartScript(agent, Frameworks.Current, env.Gpu, endpoint)));
+            var (backup, start) = Workflow.ApplyAgent(agent, plan, endpoint, env);
+            AnsiConsole.WriteLine(L.T("agent.done", plan.Path, start));
             if (backup != null) AnsiConsole.WriteLine(L.T("agent.backup", backup));
         }
         catch (Exception ex) { AnsiConsole.MarkupLine($"[red]{Markup.Escape(ex.Message)}[/]"); }
@@ -392,13 +395,8 @@ public static class Tui
         PrintHint("help.deploy");
         var advanced = AnsiConsole.Prompt(Menu(L.T("mode.title"), "", new[] { false, true }, x => L.T(x ? "mode.advanced" : "mode.simple") + "  -  " + L.T(x ? "mode.advanced.desc" : "mode.simple.desc"))) ;
         Settings.Advanced = advanced; Settings.Save();
-        if (!advanced)
-        {
-            var count = AnsiConsole.Prompt(Menu(L.T("mode.users"), "", Simple.UserChoices, n => L.T("mode.people", n) + (n == Settings.Users ? "  *" : "")));
-            Settings.Users = count; Settings.Save();
-            var done = Simple.Apply(Frameworks.Current, count);
-            AnsiConsole.MarkupLine($"[grey]{Markup.Escape(done.Count == 0 ? L.T("mode.nouser") : L.T("mode.applied", count, string.Join(", ", done)))}[/]");
-        }
+        int? count = advanced ? null : AnsiConsole.Prompt(Menu(L.T("mode.users"), "",
+            Simple.UserChoices.OrderByDescending(n => n == Settings.Users), n => L.T("mode.people", n)));
         var exposure = AnsiConsole.Prompt(Menu(L.T("deploy.expose"), "", new List<Exposure> { Exposure.Local, Exposure.Lan, Exposure.Public },
             x => L.T("deploy." + x.ToString().ToLowerInvariant())));
         string? url = null;
@@ -412,9 +410,8 @@ public static class Tui
         var port = advanced ? AnsiConsole.Prompt(new TextPrompt<int>(Markup.Escape(L.T("deploy.port")) + ":").DefaultValue(Deploy.DefaultPort)) : Deploy.DefaultPort;
         try
         {
-            var fw = Frameworks.Current;
-            var servers = Catalog.All().Where(s => s.Verified && s.Recommended).ToList();
-            var result = await Deploy.BuildAsync(new DeployOptions(exposure, port, url, Agents.DefaultEndpoint(fw, env), Agents.All, servers), fw, env);
+            var (result, note) = await Workflow.DeployAsync(new DeployRequest(exposure, count, port, url), env);
+            if (note != null) AnsiConsole.MarkupLine($"[grey]{Markup.Escape(note)}[/]");
             AnsiConsole.WriteLine(L.T("deploy.done", result.ClientZip, result.ServerScript, result.ClientUrl));
             AnsiConsole.WriteLine(L.T("deploy.keynote", Deploy.KeyFile));
         }
@@ -737,7 +734,7 @@ public static class Tui
             var sw = string.Concat(Enumerable.Range(0, 24).Select(i =>
             {
                 var (r, g, b) = Themes.Lerp(t, i / 23.0);
-                return $"[#{r:X2}{g:X2}{b:X2}]█[/]";
+                return $"[#{r:X2}{g:X2}{b:X2}]#[/]";
             }));
             AnsiConsole.MarkupLine($"{(t.Id == Settings.Theme ? "*" : " ")} {t.Id,-8} {sw}  {Markup.Escape(t.Name)}");
         }

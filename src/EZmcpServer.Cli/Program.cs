@@ -71,6 +71,13 @@ try
         case "dashboard":
             Tui.Banner();
             Tui.Dashboard(await Detector.DetectAsync()); return 0;
+        case "status":
+        {
+            var found = await Readiness.CheckAsync(await Detector.DetectAsync());
+            foreach (var s in found) Console.WriteLine($"  [{(s.Done ? "x" : " ")}] {s.Title}");
+            Console.WriteLine(Readiness.Next(found));
+            return 0;
+        }
         case "list": PrintList(Catalog.ByType(type)); return 0;
         case "detect": Console.WriteLine(Detector.Describe(await Detector.DetectAsync())); return 0;
         case "models": return await Models(raw.ElementAtOrDefault(1)?.ToLowerInvariant(), raw.ElementAtOrDefault(2));
@@ -238,14 +245,14 @@ async Task<int> AgentConfig(string? id)
     var fw = Frameworks.Current;
     var servers = idsOpt != null
         ? Catalog.All().Where(x => idsOpt.Split(',', StringSplitOptions.TrimEntries).Contains(x.Id)).ToList()
-        : Catalog.All().Where(x => x.Verified && x.Recommended).ToList();
+        : Workflow.DefaultServers();
     var endpoint = Agents.DefaultEndpoint(fw, env);
     var plan = Agents.Plan(agent, endpoint, servers, env);
     Console.WriteLine(plan.Changes);
     Console.WriteLine(L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path));
     if (dry) return 0;
-    var backup = Agents.Apply(plan);
-    Console.WriteLine(L.T("agent.done", plan.Path, Agents.WriteStartScript(agent, fw, env.Gpu, endpoint)));
+    var (backup, start) = Workflow.ApplyAgent(agent, plan, endpoint, env);
+    Console.WriteLine(L.T("agent.done", plan.Path, start));
     if (backup != null) Console.WriteLine(L.T("agent.backup", backup));
     return 0;
 }
@@ -262,21 +269,20 @@ async Task<int> BuildDeploy()
             if (!(Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes")) return 1;
         }
     }
-    var env = await Detector.DetectAsync();
-    var fw = Frameworks.Current;
+    int? count = null;
     if (usersStr != null)
     {
         // simple mode from the command line: --users N fills in the concurrency options
-        if (!int.TryParse(usersStr, out var count) || count is < 1 or > 64) { Console.Error.WriteLine("--users 1..64"); return 2; }
-        Settings.Users = count; Settings.Save();
-        var done = Simple.Apply(fw, count);
-        Console.WriteLine(done.Count == 0 ? L.T("mode.nouser") : L.T("mode.applied", count, string.Join(", ", done)));
+        if (!int.TryParse(usersStr, out var u) || u is < 1 or > 64) { Console.Error.WriteLine("--users 1..64"); return 2; }
+        count = u;
     }
     var servers = idsOpt != null
         ? Catalog.All().Where(x => idsOpt.Split(',', StringSplitOptions.TrimEntries).Contains(x.Id)).ToList()
-        : Catalog.All().Where(x => x.Verified && x.Recommended).ToList();
+        : null;
     var port = portStr == null ? Deploy.DefaultPort : int.TryParse(portStr, out var n) ? n : 0;
-    var result = await Deploy.BuildAsync(new DeployOptions(exposure, port, publicUrl, Agents.DefaultEndpoint(fw, env), Agents.All, servers), fw, env);
+    var env = await Detector.DetectAsync();
+    var (result, note) = await Workflow.DeployAsync(new DeployRequest(exposure, count, port, publicUrl, Servers: servers), env);
+    if (note != null) Console.WriteLine(note);
     Console.WriteLine(L.T("deploy.done", result.ClientZip, result.ServerScript, result.ClientUrl));
     Console.WriteLine(L.T("deploy.keynote", Deploy.KeyFile));
     return 0;

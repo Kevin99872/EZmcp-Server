@@ -83,7 +83,7 @@ public static class L
         ["btn.apply"] = ("套用優化", "Apply"),
         ["btn.refresh"] = ("重新偵測", "Refresh"),
         ["tag.unverified"] = ("[!] 套件名稱未驗證", "[!] package name unverified"),
-        ["tag.verified"] = ("✓ 已驗證", "✓ verified"),
+        ["tag.verified"] = ("[OK] 已驗證", "[OK] verified"),
         ["client.desktop"] = ("Claude Desktop", "Claude Desktop"),
         ["client.cursor"] = ("Cursor", "Cursor"),
         ["client.project"] = ("目前資料夾 (.mcp.json)", "Current folder (.mcp.json)"),
@@ -136,8 +136,8 @@ public static class L
         ["models.basis.vram"] = ("顯示卡 VRAM", "GPU VRAM"),
         ["models.basis.unified"] = ("統一記憶體", "unified memory"),
         ["models.basis.cpu"] = ("系統記憶體 (CPU，速度較慢)", "system RAM (CPU, slower)"),
-        ["models.fit"] = ("✓ 適合", "✓ fits"),
-        ["models.nofit"] = ("✗ 太大", "✗ too big"),
+        ["models.fit"] = ("[OK] 適合", "[OK] fits"),
+        ["models.nofit"] = ("[--] 太大", "[--] too big"),
         ["models.installed"] = ("已安裝", "installed"),
         ["models.recommended"] = ("推薦", "recommended"),
         ["models.selected"] = ("選取", "selected"),
@@ -322,6 +322,17 @@ public static class L
         ["deploy.public"] = ("公開到外網", "Public internet"),
         ["deploy.url"] = ("公開網址 (https)", "Public URL (https)"),
         ["deploy.urlhint"] = ("留空則使用 Tailscale Funnel", "empty = use Tailscale Funnel"),
+        ["step.title"] = ("開始使用", "Getting started"),
+        ["step.framework"] = ("安裝 {0}", "Install {0}"),
+        ["step.framework.hint"] = ("到「設定 > 安裝元件」（指令列：ezmcp install）", "Settings > Components (command line: ezmcp install)"),
+        ["step.model"] = ("準備模型", "Get a model"),
+        ["step.model.ollama"] = ("到「模型」頁下載（指令列：ezmcp models pull）", "Models page (command line: ezmcp models pull)"),
+        ["step.model.hint"] = ("到「模型庫」挑選（指令列：ezmcp search）", "Model hub (command line: ezmcp search)"),
+        ["step.server"] = ("啟動模型伺服器", "Start the model server"),
+        ["step.server.hint"] = ("在終端機執行啟動指令（{0}）", "Run the start command in a terminal ({0})"),
+        ["step.next"] = ("下一步：{0} - {1}", "Next: {0} - {1}"),
+        ["step.done"] = ("已就緒，可以設定代理工具或產生部署整合包。", "Ready: set up an agent tool or build a deployment package."),
+        ["step.go"] = ("前往", "Go"),
         ["mode.simple"] = ("簡易", "Simple"),
         ["mode.advanced"] = ("進階", "Advanced"),
         ["mode.title"] = ("設定模式", "Setup mode"),
@@ -374,8 +385,8 @@ public static class L
         ["help.log"] = ("建置過程與結果會顯示在這裡。", "Progress and results appear here."),
         ["help.env"] = ("偵測到的本機工具。mtplx / oMLX 屬 Apple Silicon (MLX) 工具，在 Windows 上不可用。",
                         "Tools found on this machine. mtplx / oMLX are Apple Silicon (MLX) tools and unavailable on Windows."),
-        ["help.models"] = ("每個模型的估計大小與你的顯卡是否放得下。★ 為目前使用中的模型。",
-                           "Estimated size of each model and whether your GPU can hold it. ★ marks the model in use."),
+        ["help.models"] = ("每個模型的估計大小與你的顯卡是否放得下。* 為目前使用中的模型。",
+                           "Estimated size of each model and whether your GPU can hold it. * marks the model in use."),
         ["help.budget"] = ("模型權重加約 20% 快取必須放得進此記憶體。NVIDIA 取 VRAM×0.9；Apple 取統一記憶體×0.6；僅 CPU 取 RAM×0.4（上限 8 GB）。",
                            "Weights plus ~20% cache must fit this memory. NVIDIA: VRAM×0.9; Apple: unified×0.6; CPU-only: RAM×0.4 (max 8 GB)."),
         ["help.default"] = ("手動指定的預設模型存於 ~/.ezmcp/models.json；未指定時依顯卡自動挑選。",
@@ -417,6 +428,7 @@ public static class L
 
 用法: ezmcp [指令] [選項]
   (無參數)            進入互動式選單
+  status              顯示目前進度與下一步
   quick               快速建置推薦組合
   build               詳細建置  --type text|image|all  --ids a,b
   list                列出目錄  --type text|image|all
@@ -454,6 +466,7 @@ public static class L
 
 Usage: ezmcp [command] [options]
   (no args)           interactive menu
+  status              show progress and the next step
   quick               build the recommended set
   build               detailed build  --type text|image|all  --ids a,b
   list                list catalog    --type text|image|all
