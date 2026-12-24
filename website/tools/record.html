@@ -1,0 +1,122 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>recorder</title>
+<style>body{margin:0;background:#000;color:#fff;font:14px sans-serif}canvas{max-width:100%}</style>
+<canvas width="1280" height="720"></canvas>
+<p id="log">loading</p>
+<script type="module">
+import scenes from './scenes.js'
+
+const canvas = document.querySelector('canvas')
+const g = canvas.getContext('2d')
+const log = (m) => { document.getElementById('log').textContent = m }
+const W = 1280, H = 720, STAGE = 630
+const FONT = '"Segoe UI","Microsoft JhengHei",sans-serif'
+const ease = (t) => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
+const lerp = (a, b, t) => a + (b - a) * t
+
+const images = {}
+const load = (file) => images[file] ??= new Promise((ok, fail) => {
+  const i = new Image()
+  i.onload = () => ok(i)
+  i.onerror = fail
+  i.src = `/shots/${file}`
+})
+
+function caption(text, n, total) {
+  g.fillStyle = '#0b1020'; g.fillRect(0, STAGE, W, H - STAGE)
+  g.fillStyle = '#38bdf8'; g.fillRect(0, STAGE, W * n / total, 3)
+  g.fillStyle = '#e6e9f2'; g.font = `26px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'
+  g.fillText(text, W / 2, STAGE + 46, W - 60)
+}
+
+// Screenshot scene: view = [x, y, w] fractions of the image to zoom to; click = [x, y] fractions.
+function drawShot(img, step, prev, p) {
+  const fit = Math.min(W / img.width, STAGE / img.height)
+  const at = (s) => {
+    const [vx, vy, vw] = s.view ?? [0, 0, 1]
+    const zoom = 1 / vw
+    return { zoom, cx: s.view ? vx + vw / 2 : .5, cy: s.view ? vy + vw / 2 : .5 }
+  }
+  const a = at(prev ?? step), b = at(step), t = ease(Math.min(1, p / .35))
+  const s = fit * lerp(a.zoom, b.zoom, t)
+  const clamp = (c, size, room) => size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, room / 2 - c * size))
+  const x = clamp(lerp(a.cx, b.cx, t), img.width * s, W)
+  const y = clamp(lerp(a.cy, b.cy, t), img.height * s, STAGE)
+  g.save(); g.beginPath(); g.rect(0, 0, W, STAGE); g.clip()
+  g.fillStyle = '#05070f'; g.fillRect(0, 0, W, STAGE)
+  g.drawImage(img, x, y, img.width * s, img.height * s)
+  if (step.click) {
+    const to = [x + step.click[0] * img.width * s, y + step.click[1] * img.height * s]
+    const m = ease(Math.min(1, Math.max(0, (p - .3) / .35)))
+    const cx = lerp(W / 2, to[0], m), cy = lerp(STAGE - 40, to[1], m)
+    if (p > .68) {
+      const r = ((p - .68) * 6) % 1
+      g.strokeStyle = `rgba(56,189,248,${1 - r})`; g.lineWidth = 4
+      g.beginPath(); g.arc(to[0], to[1], 8 + r * 30, 0, Math.PI * 2); g.stroke()
+    }
+    g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2
+    g.beginPath(); g.moveTo(cx, cy)
+    for (const [dx, dy] of [[0, 24], [6, 18], [11, 29], [16, 27], [11, 16], [18, 16]]) g.lineTo(cx + dx, cy + dy)
+    g.closePath(); g.fill(); g.stroke()
+  }
+  g.restore()
+}
+
+// Terminal scene: types the command, then shows its real output.
+function drawTerminal(step, p) {
+  g.fillStyle = '#05070f'; g.fillRect(0, 0, W, STAGE)
+  g.font = '21px Consolas,"Microsoft JhengHei",monospace'; g.textAlign = 'left'; g.textBaseline = 'top'
+  const typed = step.command.slice(0, Math.ceil(step.command.length * Math.min(1, p / .3)))
+  g.fillStyle = '#34d399'; g.fillText(`> ${typed}`, 60, 50)
+  if (p > .36) { g.fillStyle = '#e6e9f2'; step.output.split('\n').forEach((line, i) => g.fillText(line, 60, 100 + i * 27)) }
+}
+
+async function record(id, lang, steps) {
+  for (const s of steps) if (s.image) s.img = await load(s.image)
+  const total = steps.reduce((n, s) => n + s.seconds, 0)
+  const draw = (time) => {
+    let start = 0, i = 0
+    while (i < steps.length - 1 && time >= start + steps[i].seconds) start += steps[i++].seconds
+    const step = steps[i], p = Math.min(1, (time - start) / step.seconds)
+    if (step.image) drawShot(step.img, step, steps[i - 1]?.image === step.image ? steps[i - 1] : null, p)
+    else drawTerminal(step, p)
+    caption(step.text[lang], Math.min(total, time), total)
+  }
+  draw(steps[0].seconds * .9)
+  await post(`${id}-${lang}.jpg`, await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', .85)))
+
+  draw(0)
+  const rec = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 1_500_000 })
+  const chunks = []
+  rec.ondataavailable = (e) => chunks.push(e.data)
+  const done = new Promise((ok) => { rec.onstop = ok })
+  rec.start()
+  const t0 = performance.now()
+  await new Promise((ok) => {
+    const timer = setInterval(() => {
+      const t = (performance.now() - t0) / 1000
+      draw(t)
+      if (t >= total) { clearInterval(timer); ok() }
+    }, 1000 / 30)
+  })
+  rec.stop(); await done
+  await post(`${id}-${lang}.webm`, new Blob(chunks, { type: 'video/webm' }))
+}
+
+async function post(name, body) {
+  const r = await fetch(`/save/${name}`, { method: 'POST', body })
+  if (!r.ok) throw new Error(`save ${name}: ${r.status}`)
+}
+
+try {
+  for (const lang of ['zh', 'en'])
+    for (const [id, steps] of Object.entries(scenes(lang))) {
+      log(`recording ${id}-${lang}`)
+      await record(id, lang, steps)
+    }
+  log('DONE')
+} catch (e) {
+  log(`ERROR ${e?.message ?? e}`)
+}
+</script>
