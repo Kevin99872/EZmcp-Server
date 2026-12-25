@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         Grid.SetColumn(side, 0);
         Grid.SetColumn(_host, 1);
         shell.Children.Add(side);
+        (_host.Parent as Panel)?.Children.Remove(_host);   // reused on every rebuild; Avalonia allows one parent
         shell.Children.Add(_host);
         Content = shell;
 
