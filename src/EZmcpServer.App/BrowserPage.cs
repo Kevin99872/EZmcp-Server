@@ -405,8 +405,8 @@ public partial class MainWindow
             foreach (var v in _hub.Variants)
             {
                 var fits = _env != null && v.Fits(_env, fw.Id);
-                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-                line.Children.Add(new TextBlock { Text = v.Quant ?? v.Name, Width = 110, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+                var line = new WrapPanel { ItemSpacing = 10, LineSpacing = 6 }; // buttons wrap instead of being cut off
+                line.Children.Add(new TextBlock { Text = v.Quant ?? v.Name, MinWidth = 110, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
                 line.Children.Add(new TextBlock { Text = $"{v.SizeGb:0.#} GB", Width = 70, VerticalAlignment = VerticalAlignment.Center });
                 line.Children.Add(new TextBlock { Text = fits ? L.T("models.fit") : L.T("models.nofit"), Width = 70, Foreground = fits ? Brushes.MediumSeaGreen : Brushes.IndianRed, VerticalAlignment = VerticalAlignment.Center });
                 line.Children.Add(Chip(L.T("hub.use"), false, () =>

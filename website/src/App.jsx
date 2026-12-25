@@ -11,7 +11,7 @@ function store(key, value) {
   try { localStorage.setItem(key, value) } catch { /* private mode */ }
 }
 
-function Command({ text }) {
+function Command({ text, lang }) {
   const [copied, setCopied] = useState(false)
   const copy = () => navigator.clipboard?.writeText(text).then(() => {
     setCopied(true)
@@ -20,7 +20,7 @@ function Command({ text }) {
   return (
     <div className="command">
       <code>{text}</code>
-      <button type="button" onClick={copy}>{copied ? 'OK' : 'Copy'}</button>
+      <button type="button" onClick={copy}>{lang === 'zh' ? (copied ? '已複製' : '複製') : (copied ? 'Copied' : 'Copy')}</button>
     </div>
   )
 }
@@ -35,7 +35,7 @@ function Section({ id, title, intro, children }) {
   )
 }
 
-function Guide({ guide }) {
+function Guide({ guide, lang }) {
   const [tab, setTab] = useState(guide.tabs[0].id)
   const current = guide.tabs.find((x) => x.id === tab)
   return (
@@ -52,7 +52,7 @@ function Guide({ guide }) {
           <li key={s.title}>
             <h3>{s.title}</h3>
             <p>{s.body}</p>
-            {s.command && <Command text={s.command} />}
+            {s.command && <Command text={s.command} lang={lang} />}
           </li>
         ))}
       </ol>
@@ -60,8 +60,9 @@ function Guide({ guide }) {
   )
 }
 
-function Shots({ data }) {
+function Shots({ data, lang }) {
   const [open, setOpen] = useState(null)
+  const src = (file) => `./shots/${lang === 'en' ? 'en/' : ''}${file}`
   useEffect(() => {
     const close = (e) => e.key === 'Escape' && setOpen(null)
     addEventListener('keydown', close)
@@ -73,7 +74,7 @@ function Shots({ data }) {
         {data.items.map((s) => (
           <figure key={s.file}>
             <button type="button" onClick={() => setOpen(s)}>
-              <img src={`./shots/${s.file}`} alt={s.caption} loading="lazy" />
+              <img src={src(s.file)} alt={s.caption} loading="lazy" width="1443" height="1022" />
             </button>
             <figcaption>{s.caption}</figcaption>
           </figure>
@@ -81,7 +82,8 @@ function Shots({ data }) {
       </div>
       {open && (
         <div className="lightbox" role="dialog" aria-label={open.caption} onClick={() => setOpen(null)}>
-          <img src={`./shots/${open.file}`} alt={open.caption} />
+          <img src={src(open.file)} alt={open.caption} />
+          <button type="button" className="close" autoFocus aria-label={lang === 'zh' ? '關閉' : 'Close'}>×</button>
         </div>
       )}
     </Section>
@@ -164,8 +166,8 @@ export default function App() {
           </div>
         </Section>
 
-        <Guide guide={t.guide} />
-        <Shots data={t.screenshots} />
+        <Guide guide={t.guide} lang={lang} />
+        <Shots data={t.screenshots} lang={lang} />
 
         <Section id="limits" title={t.limits.title}>
           <ul className="limits">{t.limits.items.map((x) => <li key={x}>{x}</li>)}</ul>
@@ -180,7 +182,7 @@ export default function App() {
         <Section id="contribute" title={t.contribute.title} intro={t.contribute.body}>
           <ol className="steps">
             {t.contribute.steps.map((s) => (
-              <li key={s.title}><h3>{s.title}</h3>{s.command && <Command text={s.command} />}</li>
+              <li key={s.title}><h3>{s.title}</h3>{s.command && <Command text={s.command} lang={lang} />}</li>
             ))}
           </ol>
         </Section>

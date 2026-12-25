@@ -21,7 +21,7 @@ createServer(async (req, res) => {
       await writeFile(join(pub, 'videos', name), Buffer.concat(chunks))
       return res.end('ok')
     }
-    const shot = path.match(/^\/shots\/([a-z]+\.png)$/)?.[1]
+    const shot = path.match(/^\/shots\/((?:en\/)?[a-z]+\.png)$/)?.[1]
     if (shot) return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(join(pub, 'shots', shot)))
     const file = path === '/scenes.js' ? 'scenes.js' : 'record.html'
     const type = file.endsWith('.js') ? 'text/javascript' : 'text/html'

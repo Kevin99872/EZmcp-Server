@@ -72,6 +72,9 @@ function drawTerminal(step, p) {
   if (p > .36) { g.fillStyle = '#e6e9f2'; step.output.split('\n').forEach((line, i) => g.fillText(line, 60, 100 + i * 27)) }
 }
 
+// Timers on the page are slowed down in background tabs; a worker's timer is not.
+const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000 / 30)'])))
+
 async function record(id, lang, steps) {
   for (const s of steps) if (s.image) s.img = await load(s.image)
   const total = steps.reduce((n, s) => n + s.seconds, 0)
@@ -93,13 +96,16 @@ async function record(id, lang, steps) {
   const done = new Promise((ok) => { rec.onstop = ok })
   rec.start()
   const t0 = performance.now()
+  let last = t0, worst = 0
   await new Promise((ok) => {
-    const timer = setInterval(() => {
-      const t = (performance.now() - t0) / 1000
+    ticker.onmessage = () => {
+      const now = performance.now(), t = (now - t0) / 1000
+      worst = Math.max(worst, now - last); last = now
       draw(t)
-      if (t >= total) { clearInterval(timer); ok() }
-    }, 1000 / 30)
+      if (t >= total) { ticker.onmessage = null; ok() }
+    }
   })
+  if (worst > 500) throw new Error(`${id}-${lang} stalled for ${Math.round(worst)} ms; keep the tab visible and reload`)
   rec.stop(); await done
   await post(`${id}-${lang}.webm`, new Blob(chunks, { type: 'video/webm' }))
 }
@@ -110,7 +116,8 @@ async function post(name, body) {
 }
 
 try {
-  for (const lang of ['zh', 'en'])
+  const only = new URLSearchParams(location.search).get('lang') // ?lang=zh records one language
+  for (const lang of only ? [only] : ['zh', 'en'])
     for (const [id, steps] of Object.entries(scenes(lang))) {
       log(`recording ${id}-${lang}`)
       await record(id, lang, steps)
