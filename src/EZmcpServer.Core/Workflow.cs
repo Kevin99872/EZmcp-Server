@@ -39,12 +39,31 @@ public static class Workflow
         }
     }
 
-    /// <summary>Write the planned agent config and the script that starts server and agent together.</summary>
-    public static (string? Backup, string StartScript) ApplyAgent(Agent agent, AgentPlan plan, Endpoint endpoint, EnvInfo? env)
+    /// <summary>Write the planned agent config and the script that starts server and agent together. Returns what to tell the user.</summary>
+    public static string ApplyAgent(AgentPlan plan, EnvInfo? env)
     {
-        var backup = EZmcpServer.Core.Agents.Apply(plan);
-        return (backup, EZmcpServer.Core.Agents.WriteStartScript(agent, Frameworks.Current, env?.Gpu, endpoint));
+        var backups = EZmcpServer.Core.Agents.Apply(plan);
+        var start = EZmcpServer.Core.Agents.WriteStartScript(plan.Agent, Frameworks.Current, env?.Gpu, plan.Endpoint);
+        return string.Join("\n", new[]
+            {
+                L.T("agent.done", string.Join("\n  ", plan.Files.Select(f => f.Path)), start),
+                L.T("agent.run", EZmcpServer.Core.Agents.LaunchCommand(plan.Agent, plan.Endpoint.Model)),
+            }
+            .Concat(backups.Select(b => L.T("agent.backup", b))));
     }
+
+    /// <summary>Plan every tool found on this computer. A tool with room for only one model is left out when the user
+    /// already has another one there, unless they ask for it by name or allow replacing. Reason says why a tool was left out.</summary>
+    public static List<(Agent Agent, AgentPlan? Plan, string? Reason)> PlanDetected(Endpoint endpoint, IReadOnlyList<McpServerDef> servers, EnvInfo env, bool replace = false) =>
+        EZmcpServer.Core.Agents.All.Where(EZmcpServer.Core.Agents.Detected).Select(a =>
+        {
+            try
+            {
+                var plan = EZmcpServer.Core.Agents.Plan(a, endpoint, servers, env);
+                return plan.Replaces != null && !replace ? (a, null, L.T("agent.keepsmodel", plan.Replaces)) : (a, plan, (string?)null);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return (a, (AgentPlan?)null, ex.Message); }
+        }).ToList();
 }
 
 /// <summary>Where a missing step is fixed; each UI maps this to its own page or command.</summary>

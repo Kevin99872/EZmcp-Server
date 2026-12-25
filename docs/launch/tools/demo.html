@@ -1,0 +1,198 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>demo renderer</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+<canvas width="1920" height="1080"></canvas>
+<script type="module">
+// Draws demo-scenes.js frame by frame, encodes H.264 + AAC with WebCodecs and posts an MP4 to render-demo.mjs.
+// Nothing depends on the clock, so the result is the same however slow the machine is.
+import { scenes, total } from './demo-scenes.js'
+import { mp4 } from './mp4.js'
+
+const q = new URLSearchParams(location.search), lang = q.get('lang') ?? 'zh', L = lang === 'zh' ? 0 : 1
+const W = 1920, H = 1080, FPS = 30, FADE = .35
+const CARD = { x: 100, y: 48, w: 1720, h: 850, r: 22 }, PAGE = 1140 / 780
+const FONT = '"Segoe UI","Microsoft JhengHei",sans-serif'
+const canvas = document.querySelector('canvas'), g = canvas.getContext('2d', { alpha: false })
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+const ease = (t) => (t = clamp(t), t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
+const lerp = (a, b, t) => a + (b - a) * t
+const load = (src) => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('image ' + src)); i.src = src })
+
+const marks = await (await fetch('shots/marks.json')).json()
+const images = {}, logo = await load('icon.svg')
+for (const s of scenes) if (s.img) images[s.img] ??= await load(`shots/${lang}-${s.img}.webp`)
+let at = 0
+for (const s of scenes) { s.start = at; at += s.sec }
+
+const accent = (x0, x1) => { const c = g.createLinearGradient(x0, 0, x1, 0); c.addColorStop(0, '#38bdf8'); c.addColorStop(1, '#6366f1'); return c }
+function backdrop(t) {
+  g.fillStyle = '#05070f'; g.fillRect(0, 0, W, H)
+  const x = W * (.55 + .15 * Math.sin(t * .15)), c = g.createRadialGradient(x, H * .35, 0, x, H * .35, W * .7)
+  c.addColorStop(0, '#13294f'); c.addColorStop(1, 'rgba(5,7,15,0)')
+  g.fillStyle = c; g.fillRect(0, 0, W, H)
+}
+function text(s, x, y, size, { weight = 400, color = '#e6e9f2', align = 'center', max = W - 160 } = {}) {
+  g.textAlign = align; g.textBaseline = 'middle'
+  do g.font = `${weight} ${size}px ${FONT}`; while (g.measureText(s).width > max && --size > 20)
+  const w = g.measureText(s).width
+  g.fillStyle = color === 'accent' ? accent(align === 'center' ? x - w / 2 : x, align === 'center' ? x + w / 2 : x + w) : color
+  g.fillText(s, x, y)
+}
+/** Draw with fade + slight rise; k goes 0..1. */
+function rise(k, draw) { k = ease(k); if (k <= 0) return; g.save(); g.globalAlpha *= k; g.translate(0, (1 - k) * 24); draw(); g.restore() }
+
+const mark = (s, key) => { const m = marks[`${lang}-${s.img}`]?.[key]; if (!m) throw new Error(`no mark ${s.img}.${key}`); return m }
+function camera(s) {   // [x, y, w, h] as fractions of the page
+  const w = s.view?.[2] ?? s.w, h = w * CARD.h / CARD.w * PAGE
+  if (s.view) return [s.view[0], s.view[1], w, h]
+  const m = mark(s, s.on)
+  return [1 - w, clamp(m[1] + m[3] / 2 - h / 2, 0, 1 - h), w, h]
+}
+function drawApp(s, prev, t) {
+  const to = camera(s), from = prev?.img === s.img ? camera(prev) : [to[0] - .02, Math.max(0, to[1] - .02), to[2] + .04, to[3] * (to[2] + .04) / to[2]]
+  if (prev?.img !== s.img) { from[0] = clamp(from[0], 0, 1 - from[2]); from[1] = s.view ? to[1] : clamp(from[1], 0, 1 - from[3]) ; if (s.view) { from[0] = to[0]; from[2] = to[2] } }
+  const k = ease(t / 1.1), v = to.map((b, i) => lerp(from[i], b, k)), S = CARD.w / v[2], sy = S / PAGE
+  const px = (fx, fy) => [CARD.x + (fx - v[0]) * S, CARD.y + (fy - v[1]) * sy]
+  g.save()
+  g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 50; g.shadowOffsetY = 18
+  g.beginPath(); g.roundRect(CARD.x, CARD.y, CARD.w, CARD.h, CARD.r); g.fillStyle = '#0b1020'; g.fill()
+  g.shadowColor = 'transparent'; g.save(); g.clip()
+  g.imageSmoothingQuality = 'high'
+  const [x, y] = px(0, 0); g.drawImage(images[s.img], x, y, S, sy)
+  const outline = (key, a) => {
+    const m = mark(s, key), [bx, by] = px(m[0], m[1])
+    g.strokeStyle = accent(bx, bx + m[2] * S); g.globalAlpha = a; g.lineWidth = 6
+    g.beginPath(); g.roundRect(bx - 8, by - 8, m[2] * S + 16, m[3] * sy + 16, 22); g.stroke(); g.globalAlpha = 1
+  }
+  if (s.box) outline(s.box, ease((t - 1.1) / .5))
+  g.restore()
+  g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; g.beginPath(); g.roundRect(CARD.x, CARD.y, CARD.w, CARD.h, CARD.r); g.stroke()
+  if (s.click) {
+    const m = mark(s, s.click), [cx, cy] = px(m[0] + m[2] * .6, m[1] + m[3] * .6), hit = 2.4, e = ease((t - 1) / 1.2)
+    const mx = lerp(W * .62, cx, e), my = lerp(CARD.y + CARD.h - 60, cy, e), r = (t - hit) / .6
+    if (r > 0 && r < 1) { g.strokeStyle = `rgba(125,211,252,${1 - r})`; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, 10 + r * 60, 0, 7); g.stroke() }
+    const z = 1.9 * (t > hit - .08 && t < hit + .12 ? .86 : 1)
+    g.globalAlpha = ease((t - .7) / .4); g.fillStyle = '#fff'; g.strokeStyle = '#0b1020'; g.lineWidth = 3
+    g.beginPath(); g.moveTo(mx, my)
+    for (const [dx, dy] of [[0, 24], [6, 18], [11, 29], [16, 27], [11, 16], [18, 16]]) g.lineTo(mx + dx * z, my + dy * z)
+    g.closePath(); g.fill(); g.stroke()
+  }
+  g.restore()
+}
+function drawTerminal(s, t) {
+  g.save()
+  g.beginPath(); g.roundRect(CARD.x, CARD.y, CARD.w, CARD.h, CARD.r); g.fillStyle = '#080c18'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; g.stroke()
+  g.font = '34px "Cascadia Mono",Consolas,"Microsoft JhengHei",monospace'; g.textAlign = 'left'; g.textBaseline = 'top'
+  const n = Math.floor(clamp((t - .4) / .9) * s.command.length), y0 = CARD.y + 60
+  g.fillStyle = '#34d399'; g.fillText('> ' + s.command.slice(0, n) + (t < 1.7 && t * 2 % 1 < .5 ? '_' : ''), CARD.x + 70, y0)
+  if (t > 1.7) s.output[L].split('\n').forEach((line, i) => {
+    g.globalAlpha = ease((t - 1.7 - i * .06) / .25)
+    g.fillStyle = /適合|fits/.test(line) ? '#6ee7b7' : /太大|too big/.test(line) ? '#fca5a5' : '#e6e9f2'
+    g.fillText(line, CARD.x + 70, y0 + 78 + i * 58)
+  })
+  g.restore()
+}
+function drawBody(s, prev, t) {
+  if (s.img) return drawApp(s, prev, t)
+  if (s.kind === 'terminal') return drawTerminal(s, t)
+  if (s.kind === 'hook') {
+    rise(t / .6, () => text(s.title[L], W / 2, 330, 92, { weight: 700 }))
+    s.lines.forEach((l, i) => rise((t - 1.3 - i * .9) / .5, () => {
+      const y = 520 + i * 110; g.font = `400 52px ${FONT}`
+      const wide = Math.max(...s.lines.map((x) => g.measureText(x[L]).width)), x = W / 2 - wide / 2
+      text('✕', x - 40, y, 46, { color: '#f87171', weight: 700 }); text(l[L], x + 10, y, 52, { align: 'left', color: '#cbd5e1' })
+    }))
+  } else if (s.kind === 'title') {
+    rise(t / .6, () => g.drawImage(logo, W / 2 - 110, 230, 220, 220))
+    rise((t - .3) / .6, () => text('EZmcp-Server', W / 2, 560, 128, { weight: 700, color: 'accent' }))
+    rise((t - .7) / .6, () => text(s.text[L], W / 2, 710, 54, { color: '#cbd5e1' }))
+  } else {
+    rise(t / .6, () => g.drawImage(logo, W / 2 - 80, 150, 160, 160))
+    rise((t - .2) / .6, () => text('EZmcp-Server', W / 2, 400, 96, { weight: 700, color: 'accent' }))
+    rise((t - .5) / .6, () => text(s.title[L], W / 2, 505, 44, { color: '#cbd5e1' }))
+    rise((t - .8) / .6, () => {
+      g.font = `600 56px ${FONT}`; const w = g.measureText(s.url).width + 110
+      g.beginPath(); g.roundRect(W / 2 - w / 2, 580, w, 116, 58); g.fillStyle = accent(W / 2 - w / 2, W / 2 + w / 2); g.fill()
+      text(s.url, W / 2, 636, 56, { weight: 600, color: '#fff' })
+    })
+    s.lines.forEach((l, i) => rise((t - 1.3 - i * .3) / .6, () => text(l[L], W / 2, 800 + i * 66, 38, { color: '#a9b4c8' })))
+  }
+}
+function drawCaption(s, t) {
+  if (!s.img && s.kind !== 'terminal') return
+  rise((t - .1) / .4, () => text(s.text[L], W / 2, 984, 56, { weight: 600 }))
+}
+const layer = new OffscreenCanvas(W, H), lg = layer.getContext('2d')
+function frame(time) {
+  let i = scenes.findLastIndex((s) => time >= s.start); i = Math.max(i, 0)
+  const s = scenes[i], prev = scenes[i - 1], t = time - s.start
+  const sameShot = prev?.img && prev.img === s.img
+  if (prev && !sameShot && t < FADE) {           // cross-fade from the last picture of the previous scene
+    backdrop(time); drawBody(prev, scenes[i - 2], prev.sec + t); drawCaption(prev, prev.sec); lg.drawImage(canvas, 0, 0)
+    backdrop(time); drawBody(s, prev, t); g.globalAlpha = 1 - ease(t / FADE); g.drawImage(layer, 0, 0); g.globalAlpha = 1
+  } else { backdrop(time); drawBody(s, prev, t); drawCaption(s, t) }
+  g.fillStyle = 'rgba(255,255,255,.10)'; g.fillRect(0, H - 8, W, 8); g.fillStyle = accent(0, W); g.fillRect(0, H - 8, W * time / total, 8)
+  const out = clamp((time - (total - .6)) / .6), fin = 1 - clamp(time / .4)
+  if (out > 0 || fin > 0) { g.fillStyle = `rgba(0,0,0,${Math.max(out, fin)})`; g.fillRect(0, 0, W, H) }
+}
+
+/** Quiet background music, synthesised here so there is no licence to worry about. */
+async function music() {
+  const rate = 48000, ac = new OfflineAudioContext(2, Math.ceil(total * rate), rate), beat = 60 / 92
+  const out = ac.createGain(), lp = ac.createBiquadFilter(), delay = ac.createDelay(1), fb = ac.createGain()
+  lp.frequency.value = 2600; delay.delayTime.value = beat * .75; fb.gain.value = .3
+  lp.connect(out); lp.connect(delay); delay.connect(fb); fb.connect(delay); fb.connect(out); out.connect(ac.destination)
+  out.gain.setValueAtTime(0, 0); out.gain.linearRampToValueAtTime(2, 1.5); out.gain.setValueAtTime(2, total - 3); out.gain.linearRampToValueAtTime(0, total - .1)
+  const note = (midi, t, len, vol, type, attack, pan = 0) => {
+    if (t >= total) return
+    const o = ac.createOscillator(), a = ac.createGain(), p = ac.createStereoPanner()
+    o.type = type; o.frequency.value = 440 * 2 ** ((midi - 69) / 12); p.pan.value = pan
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + attack); a.gain.exponentialRampToValueAtTime(.0001, t + len)
+    o.connect(a); a.connect(p); p.connect(lp); o.start(t); o.stop(t + len)
+  }
+  const chords = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 69]], bar = beat * 4   // Am7 F C G
+  for (let b = 0; b * bar < total; b++) {
+    const c = chords[b % 4], t = b * bar
+    c.forEach((n, i) => note(n, t, bar * 1.25, .05, 'triangle', .5, (i - 1.5) * .3))
+    note(c[0] - 12, t, bar, .13, 'sine', .04)
+    if (b >= 2) for (let e = 0; e < 8; e++) note(c[[0, 2, 1, 3, 2, 1, 3, 2][e]] + 12, t + e * beat / 2, .5, e % 4 ? .035 : .055, 'triangle', .006, e % 2 ? .35 : -.35)
+  }
+  return ac.startRendering()
+}
+
+async function encode() {
+  const video = [], audio = []; let vd, ad, failed
+  const ve = new VideoEncoder({ output: (c, m) => { vd ??= m?.decoderConfig?.description; const d = new Uint8Array(c.byteLength); c.copyTo(d); video.push({ d, key: c.type === 'key', ts: c.timestamp }) }, error: (e) => { failed = e } })
+  ve.configure({ codec: 'avc1.640028', width: W, height: H, bitrate: 6_000_000, framerate: FPS, avc: { format: 'avc' }, latencyMode: 'quality' })
+  const count = Math.round(total * FPS)
+  for (let i = 0; i < count; i++) {
+    if (failed) throw failed
+    frame(i / FPS)
+    const f = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) })
+    ve.encode(f, { keyFrame: i % (FPS * 2) === 0 }); f.close()
+    while (ve.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 1))
+  }
+  await ve.flush()
+  if (video.some((v, i) => i && v.ts <= video[i - 1].ts)) throw new Error('encoder reordered frames')
+  if (video.length !== count) throw new Error(`encoded ${video.length} of ${count} frames`)
+
+  const pcm = await music(), ae = new AudioEncoder({ output: (c, m) => { ad ??= m?.decoderConfig?.description; const d = new Uint8Array(c.byteLength); c.copyTo(d); audio.push({ d }) }, error: (e) => { failed = e } })
+  ae.configure({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 160_000 })
+  const [l, r] = [pcm.getChannelData(0), pcm.getChannelData(1)]
+  for (let i = 0; i < l.length; i += 1024) {
+    const n = Math.min(1024, l.length - i), d = new Float32Array(n * 2); d.set(l.subarray(i, i + n)); d.set(r.subarray(i, i + n), n)
+    const a = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i * 1e6 / 48000), data: d })
+    ae.encode(a); a.close()
+  }
+  await ae.flush(); if (failed) throw failed
+  return mp4({ video, audio, avcC: new Uint8Array(vd), asc: new Uint8Array(ad), W, H, FPS })
+}
+const post = async (name, body) => { const r = await fetch('/save/' + name, { method: 'POST', body }); if (!r.ok) throw new Error(await r.text()) }
+try {
+  if (q.has('stills')) for (const t of q.get('stills').split(',')) {
+    frame(+t); await post(`still-${lang}-${t}.jpg`, await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', .85)))
+  } else await post(`${lang}.mp4`, await encode())
+  await post(`done-${lang}`, 'ok')
+} catch (e) { await fetch(`/save/error-${lang}`, { method: 'POST', body: String(e?.stack ?? e) }) }
+</script>

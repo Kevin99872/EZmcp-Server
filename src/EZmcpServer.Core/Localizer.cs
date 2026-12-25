@@ -284,8 +284,8 @@ public static class L
 
         ["menu.agents"] = ("代理工具", "Agent tools"),
         ["menu.monitor"] = ("資源監看", "Monitor"),
-        ["agent.desc"] = ("依各工具的官方文件自動修改設定，讓它連到本機模型伺服器。畫面只顯示本工具新增的內容；原有設定保留，原檔自動備份。",
-                          "Edits each tool's config as its docs describe, pointing it at the local model server. Only what this tool adds is shown; your settings stay and the old file is backed up."),
+        ["agent.desc"] = ("自動偵測已安裝的開源代理工具，依各自的官方格式加入本機模型與 MCP 伺服器。只改本工具的欄位並先備份原檔；Hermes 與 Aider 只能設定一個模型，原本的會被取代。",
+                          "Finds the open-source agent tools you have and adds the local model and MCP servers in each one's own format. Only this tool's entries change and the old file is backed up; Hermes and Aider hold a single model, so theirs is replaced."),
         ["agent.target"] = ("目標工具與端點", "Tool and endpoint"),
         ["agent.tool"] = ("工具", "Tool"),
         ["agent.url"] = ("API 位址", "API base URL"),
@@ -297,10 +297,25 @@ public static class L
         ["agent.new"] = ("將建立：{0}", "Will create: {0}"),
         ["agent.merge"] = ("將合併到現有檔案（先備份）：{0}", "Will merge into the existing file (backed up first): {0}"),
         ["agent.done"] = ("已寫入 {0}\n啟動腳本：{1}", "Wrote {0}\nStart script: {1}"),
+        ["agent.run"] = ("啟動指令：{0}", "Run: {0}"),
+        ["agent.auto"] = ("一鍵設定偵測到的工具", "Set up every detected tool"),
+        ["agent.found"] = ("已偵測到", "found"),
+        ["agent.missing"] = ("未偵測到", "not found"),
+        ["agent.none"] = ("沒有偵測到支援的代理工具。可用 ezmcp install <名稱> 安裝，例如 ezmcp install opencode。", "No supported agent tool found. Install one with ezmcp install <name>, e.g. ezmcp install opencode."),
+        ["agent.skipped"] = ("{0}：略過。{1}", "{0}: skipped. {1}"),
+        ["agent.failed"] = ("{0}：未變更。{1}", "{0}: not changed. {1}"),
+        ["agent.replaces"] = ("會取代目前的預設模型：{0}", "Replaces the current default model: {0}"),
+        ["agent.keepsmodel"] = ("它只能設定一個模型，目前是 {0}。要改用本機模型，請單獨設定這個工具，或加上 --replace。", "It holds a single model, now {0}. To switch it to the local model, set this tool up by itself or add --replace."),
+        ["agent.shape"] = ("現有設定的 {0} 不是預期的格式，未做任何變更：{1}", "The existing {0} is not in the expected form; nothing changed: {1}"),
+        ["agent.note.context"] = ("提醒：尚未設定上下文長度，先以 {0} 計算；請到參數設定填入伺服器實際使用的值。", "Note: no context length is set, so {0} is assumed; enter the server's real value in Parameters."),
+        ["agent.note.hermes"] = ("提醒：Hermes 要求上下文至少 64000，較小時會拒絕啟動。請選用支援這個長度的模型，並到參數設定調高（例如 65536）。", "Note: Hermes needs a context of at least 64000 and will not start below that. Pick a model that supports it and raise the value in Parameters (e.g. 65536)."),
+        ["agent.note.responses"] = ("提醒：Codex 只用 /v1/responses 介面，模型伺服器必須支援（例如新版 ollama、vLLM、LM Studio）。", "Note: Codex only uses the /v1/responses API, so the model server must offer it (recent ollama, vLLM and LM Studio do)."),
+        ["agent.note.codexmcp"] = ("提醒：llama.cpp 會忽略 Codex 的 MCP 工具，模型看不到這些伺服器。", "Note: llama.cpp ignores Codex's MCP tools, so the model will not see these servers."),
+        ["agent.note.cline"] = ("提醒：Cline 會把啟動時指定的模型記成新的預設值。", "Note: Cline remembers the model given at start as its new default."),
         ["agent.backup"] = ("備份：{0}", "Backup: {0}"),
         ["agent.badendpoint"] = ("API 位址或模型名稱無效；請先選擇模型。", "Invalid API URL or model name; pick a model first."),
-        ["agent.jsonc"] = ("偵測到 opencode.jsonc（可能含註解），為避免覆寫請手動合併。", "Found opencode.jsonc (may hold comments); merge by hand to avoid losing them."),
-        ["agent.unreadable"] = ("無法解析現有設定檔，未做任何變更：{0}", "Could not parse the existing file; nothing changed: {0}"),
+        ["agent.jsonc"] = ("偵測到 {0}（可能含註解），為避免覆寫請手動合併。", "Found {0} (may hold comments); merge by hand to avoid losing them."),
+        ["agent.unreadable"] = ("無法解析現有設定檔（可能含註解），未做任何變更：{0}", "Could not parse the existing file (it may hold comments); nothing changed: {0}"),
         ["agent.yaml"] = ("現有設定的 {0} 寫法無法安全合併，未做任何變更。", "The existing {0} entry cannot be merged safely; nothing changed."),
         ["mon.desc"] = ("每 2 秒更新一次，只讀取不變更任何東西。", "Refreshes every 2 seconds; read-only."),
         ["mon.system"] = ("系統", "System"),
@@ -446,7 +461,9 @@ public static class L
   monitor [--once]    即時資源監看
   deploy [--expose local|lan|public] [--url https://..] [--port 8787]  產生部署整合包
   gateway             需要金鑰的轉發閘道
-  agent <opencode|hermes|aider>  自動修改代理工具設定（--dry-run 只預覽）
+  agent               列出支援的代理工具與偵測結果
+  agent auto          一鍵設定所有偵測到的工具（--dry-run 只預覽，--yes 不詢問，--replace 允許取代 Hermes / Aider 的模型）
+  agent <名稱>        設定單一工具：opencode codex qwen vibe goose cline kilo pi hermes aider
   install [id|all]    列出缺少的元件 / 以腳本安裝（會先確認，--dry-run 只顯示腳本）
   download <repo> [量化]  下載目前框架要用的模型（會先確認）
   search [文字]       搜尋 Hugging Face  --task --library --language --license --params --sort
@@ -484,7 +501,9 @@ Usage: ezmcp [command] [options]
   monitor [--once]    live resource monitor
   deploy [--expose local|lan|public] [--url https://..] [--port 8787]  build the deploy bundle
   gateway             key-checking forwarder
-  agent <opencode|hermes|aider>  edit agent config (--dry-run previews)
+  agent               list the supported agent tools and which were found
+  agent auto          set up every detected tool (--dry-run previews, --yes skips the question, --replace allows replacing Hermes / Aider's model)
+  agent <name>        set up one tool: opencode codex qwen vibe goose cline kilo pi hermes aider
   install [id|all]    list components / install by script (asks first; --dry-run only shows it)
   download <repo> [quant] download a model for the current framework (asks first)
   search [text]       search Hugging Face  --task --library --language --license --params --sort

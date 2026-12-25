@@ -303,12 +303,20 @@ public static class Tui
         Pause();
     }
 
+    record AgentRow(Agent? Agent);
+
     static void AgentFlow(EnvInfo env)
     {
         AnsiConsole.Clear();
         Banner(L.T("menu.agents"));
         PrintHint("help.agents");
-        var agent = AnsiConsole.Prompt(Menu(L.T("agent.tool"), "", Agents.All, a => a.Name));
+        var found = Agents.All.Where(Agents.Detected).ToList();
+        // the first row stands for every detected tool
+        var rows = Agents.All.Select(a => (Agent?)a).ToList();
+        if (found.Count > 0) rows.Insert(0, null);
+        var agent = AnsiConsole.Prompt(Menu(L.T("agent.tool"), "", rows.Select(a => new AgentRow(a)).ToList(), r => r.Agent == null
+            ? $"{L.T("agent.auto")}: {string.Join(", ", found.Select(a => a.Name))}"
+            : $"{r.Agent.Name}  ({L.T(found.Contains(r.Agent) ? "agent.found" : "agent.missing")})")).Agent;
         var ep = Agents.DefaultEndpoint(Frameworks.Current, env);
         string Ask(string label, string value)
         {
@@ -322,7 +330,7 @@ public static class Tui
         var context = Ask(L.T("agent.context"), ep.Context?.ToString() ?? "");
 
         var servers = new List<McpServerDef>();
-        if (agent.SupportsMcp)
+        if (agent?.SupportsMcp ?? true)
         {
             var catalog = Catalog.All();              // one list: Select() matches by instance
             var multi = new MultiSelectionPrompt<McpServerDef>()
@@ -336,12 +344,21 @@ public static class Tui
         try
         {
             var endpoint = new Endpoint(url, model, int.TryParse(context, out var n) && n > 0 ? n : null);
-            var plan = Agents.Plan(agent, endpoint, servers, env);
-            AnsiConsole.Write(Block(L.T("agent.file"), new Text(plan.Changes)));
-            AnsiConsole.WriteLine(L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path));
-            var (backup, start) = Workflow.ApplyAgent(agent, plan, endpoint, env);
-            AnsiConsole.WriteLine(L.T("agent.done", plan.Path, start));
-            if (backup != null) AnsiConsole.WriteLine(L.T("agent.backup", backup));
+            if (!Agents.Valid(endpoint)) throw new ArgumentException(L.T("agent.badendpoint"));
+            var plans = agent == null ? Workflow.PlanDetected(endpoint, servers, env) : new() { (agent, Agents.Plan(agent, endpoint, servers, env), null) };
+            foreach (var (a, plan, reason) in plans)
+            {
+                if (plan == null) { AnsiConsole.WriteLine(L.T("agent.skipped", a.Name, reason!)); continue; }
+                AnsiConsole.Write(Block(a.Name, new Text(plan.Changes)));
+                AnsiConsole.WriteLine(plan.Summary);
+            }
+            AnsiConsole.WriteLine(AgentPlan.NotesOf(plans.Select(p => p.Plan).OfType<AgentPlan>()));
+            if (plans.Any(p => p.Plan != null) && AnsiConsole.Confirm(Markup.Escape(L.T("agent.write") + "?"), true))
+                foreach (var (a, plan, _) in plans.Where(p => p.Plan != null))
+                {
+                    try { AnsiConsole.WriteLine($"\n== {a.Name}\n{Workflow.ApplyAgent(plan!, env)}"); }
+                    catch (Exception ex) { AnsiConsole.MarkupLine($"[red]{Markup.Escape(L.T("agent.failed", a.Name, ex.Message))}[/]"); }
+                }
         }
         catch (Exception ex) { AnsiConsole.MarkupLine($"[red]{Markup.Escape(ex.Message)}[/]"); }
         Pause();

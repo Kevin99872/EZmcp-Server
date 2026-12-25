@@ -1,39 +1,57 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace EZmcpServer.Core;
 
 public record Endpoint(string BaseUrl, string Model, int? Context);
+
 /// <summary>A config file as it will be written. Original is null for a new file.
 /// Changes holds only what this tool sets, so the user's own settings are never shown.</summary>
-public record AgentPlan(string Path, string? Original, string Content, string Changes);
-public record Agent(string Id, string Name, bool SupportsMcp);
+public record FilePlan(string Path, string? Original, string Content, string Changes);
+
+/// <summary>Everything one tool needs. Replaces is the user's current model when the tool has room for only one and it would be lost.</summary>
+public record AgentPlan(Agent Agent, Endpoint Endpoint, IReadOnlyList<FilePlan> Files, IReadOnlyList<string> Notes, string? Replaces)
+{
+    public string Changes => string.Join("\n", Files.Select(f => Files.Count == 1 ? f.Changes : $"# {f.Path}\n{f.Changes}"));
+
+    /// <summary>Which files are created or merged, and what is lost.</summary>
+    public string Summary => string.Join("\n", Files.Select(f => L.T(f.Original == null ? "agent.new" : "agent.merge", f.Path))
+        .Concat(Replaces == null ? Array.Empty<string>() : new[] { L.T("agent.replaces", Replaces) }));
+
+    /// <summary>Things worth knowing before use, each said once however many tools are set up.</summary>
+    public static string NotesOf(IEnumerable<AgentPlan> plans) => string.Join("\n", plans.SelectMany(p => p.Notes).Distinct());
+}
 
 /// <summary>Points open-source coding agents at the local model server.</summary>
 public static class Agents
 {
-    public static readonly List<Agent> All = new()
-    {
-        new("opencode", "OpenCode", true),
-        new("hermes", "Hermes Agent", true),
-        new("aider", "Aider", false),
-    };
+    public static readonly List<Agent> All = AgentSpecs.All;
 
     public static Agent? Find(string id) => All.FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
     static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    public static string ConfigPath(Agent a) => a.Id switch
+    static string Folder(Agent a)
     {
-        "opencode" => System.IO.Path.Combine(Home, ".config", "opencode", "opencode.json"),
-        "hermes" => System.IO.Path.Combine(HermesHome, "config.yaml"),
-        _ => System.IO.Path.Combine(Home, ".aider.conf.yml"),
-    };
+        foreach (var v in a.Root.Variables)
+            if (!(v.UnixOnly && OperatingSystem.IsWindows()) && Environment.GetEnvironmentVariable(v.Name) is { Length: > 0 } set)
+                return System.IO.Path.GetFullPath(System.IO.Path.Combine(set, v.Suffix));
+        var path = (OperatingSystem.IsWindows() ? a.Root.Windows : a.Root.Unix)
+            .Replace("{HOME}", Home)
+            .Replace("{APPDATA}", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData))
+            .Replace("{LOCALAPPDATA}", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        return System.IO.Path.GetFullPath(path);
+    }
 
-    static string HermesHome => Environment.GetEnvironmentVariable("HERMES_HOME") is { Length: > 0 } h ? h
-        : OperatingSystem.IsWindows() ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "hermes")
-        : System.IO.Path.Combine(Home, ".hermes");
+    /// <summary>The tool's command is installed, or it has left its config behind (desktop apps, programs outside PATH).</summary>
+    public static bool Detected(Agent a)
+    {
+        if (Detector.Which(a.Id) != null) return true;
+        // a tool that keeps its file directly in the home folder has no folder of its own to look for
+        return a.Root.Unix == "{HOME}" ? a.Files(Sample).Any(f => File.Exists(System.IO.Path.Combine(Folder(a), f.Name))) : Directory.Exists(Folder(a));
+    }
+
+    static readonly Target Sample = new("", "", null, null, Array.Empty<McpCommand>());
 
     /// <summary>Where the chosen framework serves its OpenAI-compatible API, from its defaults and the saved options.</summary>
     public static Endpoint DefaultEndpoint(Framework fw, EnvInfo? env = null)
@@ -71,29 +89,36 @@ public static class Agents
     public static bool Valid(Endpoint e) =>
         Regex.IsMatch(e.BaseUrl, @"^https?://[\w.\-\[\]:]+(/[\w.\-/]*)?$") && Regex.IsMatch(e.Model, @"^[\w.\-/:]+$");
 
-    static string Str(string s) => JsonSerializer.Serialize(s);
-
-    /// <summary>Build the new file content without writing anything. Throws when an existing file cannot be merged safely.</summary>
+    /// <summary>Build the new file contents without writing anything. Throws when an existing file cannot be merged safely.</summary>
     public static AgentPlan Plan(Agent agent, Endpoint e, IReadOnlyList<McpServerDef> servers, EnvInfo env)
     {
         if (!Valid(e)) throw new ArgumentException(L.T("agent.badendpoint"));
-        var path = ConfigPath(agent);
-        var original = File.Exists(path) ? File.ReadAllText(path) : null;
-        var entries = agent.SupportsMcp
-            ? servers.Select(s => (s.Id, M: BuildService.Choose(s, env, null))).Where(x => x.M != null)
-                .Select(x => (x.Id, Entry: BuildService.BuildEntry(servers.First(s => s.Id == x.Id), x.M!))).ToList()
-            : new();
-        string content, changes;
-        if (agent.Id == "opencode") (content, changes) = OpenCode(path, original, e, entries, IsOpenCodeV1());
-        else if (agent.Id == "hermes") (content, changes) = (Hermes(original, e, entries), Hermes(null, e, entries));
-        else
+        var commands = agent.SupportsMcp ? servers.Select(s => Command(s, env)).OfType<McpCommand>().ToList() : new();
+        var target = new Target(e.BaseUrl, e.Model, e.Context, null, commands, agent.Id == "opencode" && IsOpenCodeV1());
+        var folder = Folder(agent);
+        string? replaces = null;
+        var files = agent.Files(target).Select(f =>
         {
-            content = Aider(original, e);
-            changes = Aider(null, e);
-            if (original != null && Regex.IsMatch(original, @"(?m)^openai-api-key\s*:"))
-                changes = Regex.Replace(changes, @"(?m)^openai-api-key.*\n", "");     // theirs is kept
-        }
-        return new AgentPlan(path, original, content, changes);
+            var path = System.IO.Path.GetFullPath(System.IO.Path.Combine(folder, f.Name));
+            if (f.Blocker != null && File.Exists(System.IO.Path.Combine(folder, f.Blocker))) throw new InvalidOperationException(L.T("agent.jsonc", f.Blocker));
+            var original = File.Exists(path) ? File.ReadAllText(path) : null;
+            if (agent.OnlyModel is { } only && original != null && Yaml.Get(original, only.Url) != e.BaseUrl) replaces = Yaml.Get(original, only.Model);
+            var edits = f.Edits.Where(x => x.UnlessFile == null || !File.Exists(System.IO.Path.Combine(folder, x.UnlessFile))
+                || (original?.Contains($"\n{x.Path[0]} = ") ?? false)).ToList();
+            var (content, changes) = ConfigEdits.Apply(original, f with { Edits = edits }, path);
+            return new FilePlan(path, original, content, changes);
+        }).ToList();
+        var notes = agent.Notes(target, Frameworks.Current.Id).Select(k => L.T(k, Target.AssumedContext)).ToList();
+        return new AgentPlan(agent, e, files, notes, replaces);
+    }
+
+    /// <summary>How this computer starts an MCP server; null when it has none of the needed programs.</summary>
+    public static McpCommand? Command(McpServerDef s, EnvInfo env)
+    {
+        if (BuildService.Choose(s, env, null) is not { } method) return null;
+        var entry = BuildService.BuildEntry(s, method);
+        var command = new[] { entry["command"]!.GetValue<string>() }.Concat(entry["args"]!.AsArray().Select(a => a!.GetValue<string>())).ToArray();
+        return new McpCommand(s.Id, command, entry["env"] as JsonObject);
     }
 
     /// <summary>OpenCode 1 rejects the V2 keys. Without a command line program (desktop app) assume V2.</summary>
@@ -106,105 +131,52 @@ public static class Agents
         return code == 0 && output.TrimStart().StartsWith("1.");
     }
 
-    static List<string> CommandOf(JsonObject entry) =>
-        new[] { entry["command"]!.GetValue<string>() }.Concat(entry["args"]!.AsArray().Select(a => a!.GetValue<string>())).ToList();
-
-    // V2 format: https://opencode.ai/docs/config/ ; V1 and V2 keys may share a file: /docs/migrate-v1/
-    static (string Content, string Changes) OpenCode(string path, string? original, Endpoint e, List<(string Id, JsonObject Entry)> servers, bool v1)
+    /// <summary>Write the planned files, keeping a timestamped copy of what was there. If one fails, the earlier ones are put back.</summary>
+    public static IReadOnlyList<string> Apply(AgentPlan plan)
     {
-        // a .jsonc file may hold comments that rewriting would destroy
-        if (File.Exists(System.IO.Path.ChangeExtension(path, ".jsonc"))) throw new InvalidOperationException(L.T("agent.jsonc"));
-        JsonObject root;
-        try { root = original == null ? new JsonObject() : JsonNode.Parse(original)!.AsObject(); }
-        catch { throw new InvalidOperationException(L.T("agent.unreadable", path)); }
-
-        var changes = new JsonObject();
-        static JsonObject Child(JsonObject parent, string key) => parent[key] as JsonObject ?? (JsonObject)(parent[key] = new JsonObject());
-        void Set(string[] keys, JsonNode value)
+        var backups = new List<string>();
+        var written = new List<FilePlan>();
+        try
         {
-            foreach (var target in new[] { root, changes })
-                keys[..^1].Aggregate(target, Child)[keys[^1]] = value.DeepClone();
-        }
-
-        root["$schema"] ??= "https://opencode.ai/config.json";
-        var model = new JsonObject { ["name"] = e.Model };
-        if (e.Context is { } ctx) model["limit"] = new JsonObject { ["context"] = ctx, ["output"] = Math.Min(ctx / 4, 32000) };
-        var provider = new JsonObject { ["name"] = "EZmcp (local)" };
-        if (v1)
-        {
-            provider["npm"] = "@ai-sdk/openai-compatible";
-            provider["options"] = new JsonObject { ["baseURL"] = e.BaseUrl };
-        }
-        else
-        {
-            provider["package"] = "@opencode/ai/providers/openai-compatible";
-            provider["settings"] = new JsonObject { ["baseURL"] = e.BaseUrl };
-        }
-        provider["models"] = new JsonObject { [e.Model] = model };
-        Set(new[] { v1 ? "provider" : "providers", "ezmcp" }, provider);
-        if (root["model"] == null) Set(new[] { "model" }, "ezmcp/" + e.Model);      // never replace a default the user chose
-
-        foreach (var (id, entry) in servers)
-        {
-            var item = new JsonObject
+            foreach (var file in plan.Files)
             {
-                ["type"] = "local",
-                ["command"] = new JsonArray(CommandOf(entry).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()),
-            };
-            if (v1) item["enabled"] = true;
-            if (entry["env"] is { } vars) item["environment"] = vars.DeepClone();
-            Set(v1 ? new[] { "mcp", id } : new[] { "mcp", "servers", id }, item);
-        }
-        var json = new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-        return (root.ToJsonString(json) + Environment.NewLine, changes.ToJsonString(json) + Environment.NewLine);
-    }
-
-    static string Hermes(string? original, Endpoint e, List<(string Id, JsonObject Entry)> servers)
-    {
-        var model = new List<(string, string[])>
-        {
-            ("default", new[] { "default: " + Str(e.Model) }),
-            ("provider", new[] { "provider: custom" }),
-            ("base_url", new[] { "base_url: " + Str(e.BaseUrl) }),
-        };
-        if (e.Context is { } ctx) model.Add(("context_length", new[] { "context_length: " + ctx }));
-        var text = Yaml.Upsert(original ?? "", "model", model);
-        if (servers.Count == 0) return text;
-
-        var mcp = servers.Select(s =>
-        {
-            var cmd = CommandOf(s.Entry);
-            var lines = new List<string> { s.Id + ":", "  command: " + Str(cmd[0]), "  args: [" + string.Join(", ", cmd.Skip(1).Select(Str)) + "]" };
-            if (s.Entry["env"] is JsonObject vars)
-            {
-                lines.Add("  env:");
-                lines.AddRange(vars.Select(kv => $"    {kv.Key}: {Str(kv.Value!.GetValue<string>())}"));
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file.Path)!);
+                if (File.Exists(file.Path))
+                {
+                    var backup = file.Path + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+                    File.Copy(file.Path, backup, true);
+                    backups.Add(backup);
+                }
+                Write(file.Path, file.Content);
+                written.Add(file);
             }
-            return (s.Id, lines.ToArray());
-        }).ToList();
-        return Yaml.Upsert(text, "mcp_servers", mcp);
-    }
-
-    static string Aider(string? original, Endpoint e)
-    {
-        var text = original ?? "";
-        text = Yaml.SetScalar(text, "openai-api-base", Str(e.BaseUrl));
-        if (!Regex.IsMatch(text, @"(?m)^openai-api-key\s*:")) text = Yaml.SetScalar(text, "openai-api-key", "local");
-        return Yaml.SetScalar(text, "model", Str("openai/" + e.Model));
-    }
-
-    /// <summary>Write the planned file, keeping a timestamped copy of what was there.</summary>
-    public static string? Apply(AgentPlan plan)
-    {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(plan.Path)!);
-        string? backup = null;
-        if (File.Exists(plan.Path))
-        {
-            backup = plan.Path + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
-            File.Copy(plan.Path, backup, true);
         }
-        File.WriteAllText(plan.Path, plan.Content);
-        return backup;
+        catch
+        {
+            foreach (var file in written)
+                if (file.Original == null) File.Delete(file.Path); else Write(file.Path, file.Original);
+            throw;
+        }
+        return backups;
+    }
+
+    /// <summary>Swap the file in one step: some tools drop every setting when they catch a half-written file.</summary>
+    static void Write(string path, string content)
+    {
+        if (File.Exists(path)) path = File.ResolveLinkTarget(path, true)?.FullName ?? path;     // dotfiles are often links
+        var temp = path + ".ezmcp-tmp";
+        File.WriteAllText(temp, content);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(temp, File.Exists(path) ? File.GetUnixFileMode(path) : UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        File.Move(temp, path, true);
+    }
+
+    /// <summary>The command that starts the tool on this model, for the shell of this computer.</summary>
+    public static string LaunchCommand(Agent agent, string model)
+    {
+        var win = OperatingSystem.IsWindows();
+        var variables = agent.Variables(model).Select(v => win ? $"$env:{v.Name} = '{v.Value}'; " : $"{v.Name}='{v.Value}' ");
+        return (string.Concat(variables) + agent.Id + " " + agent.Arguments(model)).Trim();
     }
 
     /// <summary>The model server's launch command as a script.</summary>
@@ -238,8 +210,8 @@ public static class Agents
         var server = WriteServeScript(fw, card);
         var start = System.IO.Path.Combine(dir, $"start-{agent.Id}" + (win ? ".ps1" : ".sh"));
         var encoding = new System.Text.UTF8Encoding(win);
-        var run = agent.Id;
-        if (win) run = $"if (Get-Command {agent.Id} -ErrorAction SilentlyContinue) {{ {agent.Id} }} else {{ Write-Host '{agent.Name}: {L.Pick("找不到指令，請自行開啟應用程式", "no command found, open the app yourself")}' }}";
+        var run = LaunchCommand(agent, endpoint.Model);
+        if (win) run = $"if (Get-Command {agent.Id} -ErrorAction SilentlyContinue) {{ {run} }} else {{ Write-Host '{agent.Name}: {L.Pick("找不到指令，請自行開啟應用程式", "no command found, open the app yourself")}' }}";
         var ready = L.Pick("模型伺服器就緒後按 Enter", "Press Enter when the model server is ready");
         // the address was validated by Plan(); start a server only when nothing answers there
         var url = endpoint.BaseUrl.TrimEnd('/') + "/models";
@@ -251,57 +223,5 @@ public static class Agents
                 "}", run, "")
             : $"curl -fsS -m 2 '{url}' >/dev/null 2>&1 || {{ sh \"{server}\" & echo '{ready}'; read _; }}\n{run}\n", encoding);
         return start;
-    }
-}
-
-/// <summary>The little YAML editing needed here: set entries under one top-level key and leave the rest of the file alone.</summary>
-public static class Yaml
-{
-    static int TopKey(List<string> lines, string key) => lines.FindIndex(l => Regex.IsMatch(l, "^" + Regex.Escape(key) + @"\s*:"));
-
-    static bool Indented(string line) => line.Length == 0 || char.IsWhiteSpace(line[0]) || line[0] == '#';
-
-    static List<string> Lines(string text) => text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n').Where((l, i) => i > 0 || l.Length > 0).ToList();
-
-    public static string SetScalar(string text, string key, string value)
-    {
-        var lines = Lines(text);
-        var at = TopKey(lines, key);
-        if (at < 0) lines.Add($"{key}: {value}"); else lines[at] = $"{key}: {value}";
-        return string.Join("\n", lines) + "\n";
-    }
-
-    /// <summary>Each child is given as its own lines, unindented.</summary>
-    public static string Upsert(string text, string parent, List<(string Name, string[] Lines)> children)
-    {
-        var lines = Lines(text);
-        var at = TopKey(lines, parent);
-        if (at < 0) { lines.Add(parent + ":"); at = lines.Count - 1; }
-        else
-        {
-            var inline = lines[at][(lines[at].IndexOf(':') + 1)..].Trim();
-            if (inline.Length > 0 && inline is not ("{}" or "null" or "~") && !inline.StartsWith('#'))
-                throw new InvalidOperationException(L.T("agent.yaml", parent));
-            lines[at] = parent + ":";
-        }
-        var end = at + 1;
-        while (end < lines.Count && Indented(lines[end])) end++;
-        while (end > at + 1 && (lines[end - 1].Trim().Length == 0 || lines[end - 1].StartsWith('#'))) end--;
-
-        var block = lines.GetRange(at + 1, end - at - 1);
-        var indent = block.Where(l => l.Trim().Length > 0 && !l.TrimStart().StartsWith('#')).Select(l => l.Length - l.TrimStart().Length).DefaultIfEmpty(2).First();
-        foreach (var (name, content) in children)
-        {
-            var from = block.FindIndex(l => Regex.IsMatch(l, "^ {" + indent + "}" + Regex.Escape(name) + @"\s*:"));
-            var fresh = content.Select(c => new string(' ', indent) + c).ToList();
-            if (from < 0) { block.AddRange(fresh); continue; }
-            var to = from + 1;
-            while (to < block.Count && block[to].Length - block[to].TrimStart().Length > indent) to++;
-            block.RemoveRange(from, to - from);
-            block.InsertRange(from, fresh);
-        }
-        lines.RemoveRange(at + 1, end - at - 1);
-        lines.InsertRange(at + 1, block);
-        return string.Join("\n", lines) + "\n";
     }
 }

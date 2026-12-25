@@ -41,9 +41,9 @@ An easy installer for existing MCP servers, focused on local LLM tooling. Ships 
 - **多顯卡**：自動偵測所有顯卡供選擇（預設為顯存最大的獨立顯卡）。Strata 例外：可複選多張卡，或交由 Strata 自動分配。
 - **安裝元件**（設定頁）：勾選缺少的工具與框架，看過腳本後確認，在終端機視窗逐步安裝並提示下一步。Windows 用 winget 與官方下載點（KoboldCpp、Strata），vLLM / SGLang 裝在 WSL。
 - **下載模型**：模型庫的每個版本可直接下載（ollama pull 或 `hf download`），下載前顯示大小與指令。
-- **代理工具**：依官方文件自動修改 OpenCode（2.x 格式，偵測到 1.x 指令列版本時用舊格式）、Hermes Agent、Aider 的設定。只新增本工具的欄位，原有設定與預設模型保留、原檔先備份，畫面只顯示新增內容；附啟動腳本，也可從安裝元件頁安裝這三個工具。
+- **代理工具**：自動偵測已安裝的開源代理工具，依各自的官方格式一鍵加入本機模型與 MCP 伺服器。支援 OpenCode、Codex CLI、Qwen Code、Mistral Vibe、Goose、Cline CLI、Kilo Code CLI、Pi、Hermes Agent、Aider。只改本工具的欄位並先備份原檔；無法安全合併的檔案（例如含註解的 JSON）會略過並說明原因。Hermes 與 Aider 只能設定一個模型，已有自己的模型時一鍵設定會略過，單獨設定才會取代。附啟動腳本，也可從安裝元件頁安裝這些工具。
 - **自動語言**：預設跟隨本機語言，中文系統顯示中文，其他一律英文（含使用者端整合包的執行訊息）；可在語言設定或用 `lang auto|zh|en` 切換。
-- **部署整合包**：一鍵產生 `client.zip`（使用者端解壓縮後執行 `deploy.cmd` / `deploy.sh`，寫入 OpenCode、Hermes、Aider 與 MCP 伺服器設定）和伺服器啟動腳本。模型伺服器留在本機，使用者經由需要金鑰的閘道連線。連線範圍可選僅本機（預設）、區域網路、公開外網（需另外確認；使用 Tailscale Funnel 或你自己的 https 反向代理）。整合包內含金鑰，請當密碼保管。
+- **部署整合包**：一鍵產生 `client.zip`（使用者端解壓縮後執行 `deploy.cmd` / `deploy.sh`，為偵測到的代理工具寫入模型與 MCP 伺服器設定；`--dry-run` 只預覽、`--all` 全部寫入）和伺服器啟動腳本。模型伺服器留在本機，使用者經由需要金鑰的閘道連線。連線範圍可選僅本機（預設）、區域網路、公開外網（需另外確認；使用 Tailscale Funnel 或你自己的 https 反向代理）。整合包內含金鑰，請當密碼保管。
 - **資源監看**：CPU、記憶體、各張 NVIDIA 顯卡使用率 / 顯存 / 溫度 / 功耗，以及執行中的模型程序。
 - **參數設定**：依框架列出可調參數，即時產生啟動指令（只顯示與複製，不會自動執行）。
 - **優化**：依硬體建議 `OLLAMA_*` 環境變數。
@@ -65,6 +65,30 @@ dotnet run --project src/EZmcpServer.App
 dotnet run --project src/EZmcpServer.Cli
 ```
 
+### 一鍵設定代理工具
+
+先在模型頁或用 `models set` 選好模型，再執行腳本。它會偵測已安裝的工具、列出要改的檔案，確認後才寫入；加 `--dry-run` 只預覽，加工具名稱（如 `codex`）只設定一個。
+
+```powershell
+powershell -ExecutionPolicy RemoteSigned -File .\setup-agents.ps1
+```
+
+```sh
+sh setup-agents.sh
+```
+
+| 工具 | 用本機模型啟動 | 注意 |
+|---|---|---|
+| Codex CLI | `codex --profile ezmcp` | 寫在獨立的設定檔，不動原本設定。模型伺服器要支援 `/v1/responses`；搭配 llama.cpp 時 MCP 工具會被忽略。剛啟動的第一輪可能還看不到 MCP 工具，等伺服器啟動完就會出現 |
+| Mistral Vibe | `vibe --model ezmcp` | 寫在獨立的設定檔；還沒有 `config.toml` 時會設為預設模型，否則 Vibe 會要求 Mistral 金鑰 |
+| Goose | 執行產生的 `start-goose` 腳本 | |
+| Cline CLI | `cline -P ezmcp -m <模型>` | Cline 會把這次的選擇記成新的預設值 |
+| OpenCode、Qwen Code、Kilo、Pi | 執行產生的啟動腳本 | 已選過預設模型時會保留；OpenCode 需在工具內切換到 EZmcp |
+| Hermes Agent | `hermes` | 模型與伺服器的上下文都要至少 64000，否則會拒絕啟動（例如 `qwen2.5:7b` 上限 32768，不能用）。改設定後請重新啟動 Hermes 的背景閘道 |
+| Aider | `aider` | 不支援 MCP |
+
+未支援：Gemini CLI（不能連自訂的 OpenAI 相容端點）、Crush（授權為 FSL，並非開源）、Continue CLI 與 OpenHands CLI（已停止維護）。
+
 ### CLI 指令
 
 | 指令 | 說明 |
@@ -85,7 +109,9 @@ dotnet run --project src/EZmcpServer.Cli
 | `monitor [--once]` | 即時資源監看 |
 | `deploy [--expose local\|lan\|public] [--url] [--port]` | 產生部署整合包 |
 | `gateway` | 需要金鑰的轉發閘道（由啟動腳本呼叫） |
-| `agent opencode\|hermes\|aider` | 自動修改代理工具設定（`--dry-run` 只預覽） |
+| `agent` | 列出支援的代理工具與偵測結果 |
+| `agent auto` | 一鍵設定所有偵測到的工具（`--dry-run` 只預覽、`--yes` 不詢問、`--replace` 允許取代 Hermes / Aider 的模型） |
+| `agent <名稱>` | 設定單一工具：`opencode` `codex` `qwen` `vibe` `goose` `cline` `kilo` `pi` `hermes` `aider` |
 | `install [id\|all]` | 列出 / 以腳本安裝缺少的元件（先確認；`--dry-run` 只顯示腳本） |
 | `download <repo> [quant]` | 下載目前框架要用的模型（先確認） |
 
@@ -98,12 +124,13 @@ dotnet run --project src/EZmcpServer.Cli
 | `src/EZmcpServer.Core` | 語系、主題與設定、伺服器目錄、偵測（含多顯卡）、框架與參數、Hugging Face 查詢、模型建議、優化、建置 |
 | `src/EZmcpServer.Cli` | 指令與 TUI（Spectre.Console） |
 | `src/EZmcpServer.App` | Avalonia 桌面版 |
+| `setup-agents.ps1`、`setup-agents.sh` | 一鍵設定代理工具 |
 | `assets` | Icon 與產生腳本（`python assets/make_icon.py`，需 Pillow） |
 
 ## 限制 Limitations
 
 - 目前只在 Windows 上測試過。
-- mtplx / oMLX / mlx-lm 僅支援 Apple Silicon；啟動指令只產生不執行。安裝腳本（Windows 版）只通過語法與模擬執行測試、下載指令只做過預覽，皆尚未實際安裝驗證；macOS / Linux 版未測試。代理工具設定依官方文件撰寫，尚未用實際的工具啟動驗證。部署閘道只在本機測過，區域網路與外網（Tailscale Funnel）連線尚未實測。
+- mtplx / oMLX / mlx-lm 僅支援 Apple Silicon；啟動指令只產生不執行。安裝腳本（Windows 版）只通過語法與模擬執行測試、下載指令只做過預覽，皆尚未實際安裝驗證；macOS / Linux 版未測試。代理工具設定已在 Windows 上用 ollama 與 `qwen2.5:7b` 實際啟動驗證（2026-12-25：OpenCode 2.6.7、Codex 0.180.0、Qwen Code 0.31.1、Mistral Vibe 3.2.9、Goose 1.64.0、Cline 3.0.77、Kilo 7.11.3、Pi 1.11.0、Aider 0.86.2、Hermes 商店版）：模型都有回應，支援 MCP 的工具都接上伺服器。除 Hermes 外也測過經部署閘道連線。Hermes 測試時以模擬方式回報 64K 上下文，尚未搭配真正支援 64K 的模型；其他模型框架與各工具的互動畫面未測。部署閘道只在本機測過，區域網路與外網（Tailscale Funnel）連線尚未實測。
 - 參數名稱取自各框架 2026-12 的官方文件或原始碼，產生的指令尚未在各框架上實際執行驗證。
 - 顯卡偵測已在 NVIDIA + Intel 內顯上測過；AMD 與 Linux、macOS 路徑未測試。
 - 框架、模型與顯卡的選擇存在本工具設定中，不會寫入 MCP 用戶端設定。

@@ -100,21 +100,39 @@ public static class Deploy
     static void WriteClient(string dir, DeployOptions o, string url, string key, EnvInfo env)
     {
         var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        var mcp = new Dictionary<string, string[]>();
+        var neutral = new List<string[]>();
+        var ids = new List<string>();
         foreach (var s in o.Servers)
         {
             // clients may run another OS: keep the command neutral and leave this machine's paths and secrets out
-            var method = BuildService.Choose(s, env, null);
-            if (method == null) continue;
-            var entry = BuildService.BuildEntry(s, method);
-            var cmd = new[] { entry["command"]!.GetValue<string>() }.Concat(entry["args"]!.AsArray().Select(a => a!.GetValue<string>())).ToList();
+            if (Agents.Command(s, env)?.Command.ToList() is not { } cmd) continue;
             if (cmd is ["cmd", "/c", ..]) cmd.RemoveRange(0, 2);
-            mcp[s.Id] = cmd.Select(a => documents.Length > 0 && a.StartsWith(documents) ? "{DOCS}" + a[documents.Length..].Replace('\\', '/') : a).ToArray();
+            ids.Add(s.Id);
+            neutral.Add(cmd.Select(a => documents.Length > 0 && a.StartsWith(documents) ? "{DOCS}" + a[documents.Length..].Replace('\\', '/') : a).ToArray());
+        }
+        // the same edits this computer would make, with the address, key and folders left for the client to fill in
+        object Files(Agent agent, bool windows, bool v1)
+        {
+            var servers = neutral.Select((cmd, i) => new McpCommand(ids[i], windows && cmd[0] == "npx" ? new[] { "cmd", "/c" }.Concat(cmd).ToArray() : cmd));
+            var target = new Target("{URL}", o.Endpoint.Model, o.Endpoint.Context, "{KEY}", agent.SupportsMcp ? servers.ToList() : new List<McpCommand>(), v1);
+            return agent.Files(target).Select(f => new
+            {
+                name = f.Name, format = f.Format, blocker = f.Blocker,
+                edits = f.Edits.Select(e => new { path = e.Path, value = e.Value, when = e.When.ToString(), unless = e.Unless, match = e.Match, unlessFile = e.UnlessFile }),
+            });
         }
         var config = new
         {
-            baseUrl = url + "/v1", apiKey = key, model = o.Endpoint.Model, context = o.Endpoint.Context,
-            agents = o.Agents.Select(a => a.Id).ToArray(), mcp,
+            baseUrl = url + "/v1", apiKey = key,
+            agents = o.Agents.Select(a => new
+            {
+                id = a.Id, name = a.Name, root = new { windows = a.Root.Windows, unix = a.Root.Unix },
+                variables = a.Root.Variables.Select(v => new { name = v.Name, suffix = v.Suffix, unixOnly = v.UnixOnly }),
+                onlyModel = a.OnlyModel is { } only ? new { model = only.Model, url = only.Url } : null,
+                files = a.Id == "opencode"
+                    ? new Dictionary<string, object> { ["windows"] = Files(a, true, false), ["unix"] = Files(a, false, false), ["windowsV1"] = Files(a, true, true), ["unixV1"] = Files(a, false, true) }
+                    : new Dictionary<string, object> { ["windows"] = Files(a, true, false), ["unix"] = Files(a, false, false) },
+            }),
         };
         File.WriteAllText(Path.Combine(dir, "config.json"), JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
         File.WriteAllText(Path.Combine(dir, "deploy.py"), DeployScripts.Python.Replace("\r\n", "\n"));

@@ -45,6 +45,7 @@ var dry = Flag("--dry-run");
 var yes = Flag("--yes");
 var apply = Flag("--apply");
 var once = Flag("--once");
+var replace = Flag("--replace");
 var cmd = raw.FirstOrDefault()?.ToLowerInvariant();
 
 ClientTarget client;
@@ -239,22 +240,57 @@ async Task<int> DownloadModel(string? repo, string? quant)
 
 async Task<int> AgentConfig(string? id)
 {
-    var agent = id == null ? null : Agents.Find(id);
-    if (agent == null) { Console.WriteLine("ezmcp agent " + string.Join("|", Agents.All.Select(a => a.Id))); return id == null ? 0 : 2; }
+    if (id == null)
+    {
+        foreach (var a in Agents.All) Console.WriteLine($"  {a.Id,-10} {a.Name,-16} {(Agents.Detected(a) ? L.T("agent.found") : L.T("agent.missing"))}");
+        Console.WriteLine("\nezmcp agent auto | ezmcp agent <id>  [--dry-run]");
+        return 0;
+    }
+    var auto = id.Equals("auto", StringComparison.OrdinalIgnoreCase);
+    var agent = Agents.Find(id);
+    if (agent == null && !auto) { Console.Error.WriteLine("ezmcp agent auto|" + string.Join("|", Agents.All.Select(a => a.Id))); return 2; }
     var env = await Detector.DetectAsync();
-    var fw = Frameworks.Current;
     var servers = idsOpt != null
         ? Catalog.All().Where(x => idsOpt.Split(',', StringSplitOptions.TrimEntries).Contains(x.Id)).ToList()
         : Workflow.DefaultServers();
-    var endpoint = Agents.DefaultEndpoint(fw, env);
-    var plan = Agents.Plan(agent, endpoint, servers, env);
-    Console.WriteLine(plan.Changes);
-    Console.WriteLine(L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path));
-    if (dry) return 0;
-    var (backup, start) = Workflow.ApplyAgent(agent, plan, endpoint, env);
-    Console.WriteLine(L.T("agent.done", plan.Path, start));
-    if (backup != null) Console.WriteLine(L.T("agent.backup", backup));
-    return 0;
+    var endpoint = Agents.DefaultEndpoint(Frameworks.Current, env);
+    if (!Agents.Valid(endpoint)) { Console.Error.WriteLine(L.T("agent.badendpoint")); return 1; }
+
+    if (agent != null)
+    {
+        var plan = Agents.Plan(agent, endpoint, servers, env);
+        Console.WriteLine(plan.Changes);
+        Console.WriteLine(plan.Summary);
+        if (plan.Notes.Count > 0) Console.WriteLine(AgentPlan.NotesOf(new[] { plan }));
+        if (!dry) Console.WriteLine(Workflow.ApplyAgent(plan, env));
+        return 0;
+    }
+
+    var found = Workflow.PlanDetected(endpoint, servers, env, replace);
+    if (found.Count == 0) { Console.WriteLine(L.T("agent.none")); return 1; }
+    Console.WriteLine($"{L.T("agent.url")}: {endpoint.BaseUrl}\n{L.T("lbl.model")}: {endpoint.Model}");
+    foreach (var (a, plan, reason) in found)
+    {
+        Console.WriteLine($"\n== {a.Name}");
+        Console.WriteLine(plan == null ? L.T("agent.skipped", a.Name, reason!) : (dry ? plan.Changes + "\n" : "") + plan.Summary);
+    }
+    var ready = found.Where(f => f.Plan != null).ToList();
+    Console.WriteLine("\n" + AgentPlan.NotesOf(ready.Select(f => f.Plan!)));
+    if (dry || ready.Count == 0) return ready.Count > 0 ? 0 : 1;
+    if (!yes)
+    {
+        Console.Write("\n" + L.T("cli.confirm"));
+        if (!(Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes")) return 1;
+    }
+    var failed = 0;
+    foreach (var (a, plan, _) in ready)
+    {
+        Console.WriteLine($"\n== {a.Name}");
+        // one tool's locked file must not stop the others
+        try { Console.WriteLine(Workflow.ApplyAgent(plan!, env)); }
+        catch (Exception ex) { failed++; Console.WriteLine(L.T("agent.failed", a.Name, ex.Message)); }
+    }
+    return failed == 0 ? 0 : 1;
 }
 
 async Task<int> BuildDeploy()

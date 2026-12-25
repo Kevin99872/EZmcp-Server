@@ -14,7 +14,8 @@ public partial class MainWindow
     {
         var fw = Frameworks.Current;
         var ep = Agents.DefaultEndpoint(fw, _env);
-        var agent = new ComboBox { ItemsSource = Agents.All.Select(a => a.Name).ToList(), SelectedIndex = 0, MinWidth = 220 };
+        var found = Agents.All.Where(Agents.Detected).ToList();
+        var agent = new ComboBox { ItemsSource = Agents.All.Select(a => $"{a.Name}  ({L.T(found.Contains(a) ? "agent.found" : "agent.missing")})").ToList(), SelectedIndex = 0, MinWidth = 220 };
         var url = new TextBox { Text = ep.BaseUrl, Width = 320 };
         var model = new TextBox { Text = ep.Model, Width = 420, PlaceholderText = L.T("models.pick") };
         var context = new TextBox { Text = ep.Context?.ToString(), Width = 160, PlaceholderText = L.T("params.default") };
@@ -27,8 +28,9 @@ public partial class MainWindow
         status.TextWrapping = TextWrapping.Wrap;
         var write = new Button { Content = L.T("agent.write") }; write.Classes.Add("primary");
         AgentPlan? plan = null;
-        Endpoint? planned = null;
         Agent Chosen() => Agents.All[Math.Max(agent.SelectedIndex, 0)];
+        Endpoint Target() => new(url.Text?.Trim() ?? "", model.Text?.Trim() ?? "", int.TryParse(context.Text, out var n) && n > 0 ? n : null);
+        List<McpServerDef> Servers() => checks.Where(c => c.IsChecked == true).Select(c => (McpServerDef)c.Tag!).ToList();
         void Invalidate() { plan = null; preview.Text = ""; status.Text = ""; }
 
         agent.SelectionChanged += (_, _) => { servers.IsEnabled = Chosen().SupportsMcp; Invalidate(); };
@@ -42,12 +44,9 @@ public partial class MainWindow
             if (_env == null) { status.Text = L.T("log.running"); return; }
             try
             {
-                var endpoint = new Endpoint(url.Text?.Trim() ?? "", model.Text?.Trim() ?? "", int.TryParse(context.Text, out var n) && n > 0 ? n : null);
-                var chosen = checks.Where(c => c.IsChecked == true).Select(c => (McpServerDef)c.Tag!).ToList();
-                plan = Agents.Plan(Chosen(), endpoint, chosen, _env);
-                planned = endpoint;
+                plan = Agents.Plan(Chosen(), Target(), Servers(), _env);
                 preview.Text = plan.Changes;
-                status.Text = L.T(plan.Original == null ? "agent.new" : "agent.merge", plan.Path);
+                status.Text = plan.Summary + "\n" + AgentPlan.NotesOf(new[] { plan });
             }
             catch (Exception ex) { status.Text = ex.Message; }
         }
@@ -58,12 +57,38 @@ public partial class MainWindow
             if (plan == null) return;
             try
             {
-                var (backup, start) = Workflow.ApplyAgent(Chosen(), plan, planned!, _env);
-                status.Text = L.T("agent.done", plan.Path, start) + (backup == null ? "" : "\n" + L.T("agent.backup", backup));
+                status.Text = Workflow.ApplyAgent(plan, _env) + "\n" + AgentPlan.NotesOf(new[] { plan });
                 plan = null;
             }
             catch (Exception ex) { status.Text = ex.Message; }
         };
+
+        // every detected tool at once, with the address, model and servers chosen on this page
+        var auto = new Button { Content = L.T("agent.auto"), IsEnabled = found.Count > 0 }; auto.Classes.Add("primary");
+        auto.Click += (_, _) =>
+        {
+            Invalidate();
+            if (_env == null) { status.Text = L.T("log.running"); return; }
+            if (!Agents.Valid(Target())) { status.Text = L.T("agent.badendpoint"); return; }
+            var changes = new List<string>();
+            var results = new List<string>();
+            var plans = Workflow.PlanDetected(Target(), Servers(), _env);
+            foreach (var (a, p, reason) in plans)
+            {
+                if (p == null) { results.Add(L.T("agent.skipped", a.Name, reason!)); continue; }
+                try
+                {
+                    results.Add($"{a.Name}\n{Workflow.ApplyAgent(p, _env)}");
+                    changes.Add($"== {a.Name}\n{p.Changes}");
+                }
+                catch (Exception ex) { results.Add(L.T("agent.failed", a.Name, ex.Message)); }
+            }
+            results.Add(AgentPlan.NotesOf(plans.Select(x => x.Plan).OfType<AgentPlan>()));
+            preview.Text = string.Join("\n", changes);
+            status.Text = string.Join("\n\n", results);
+        };
+        var detected = Muted(found.Count == 0 ? L.T("agent.none") : L.T("agent.found") + ": " + string.Join(", ", found.Select(a => a.Name)));
+        detected.TextWrapping = TextWrapping.Wrap;
 
         var install = new Button { Content = L.T("agent.install") }; install.Classes.Add("ghost");
         install.Click += (_, _) => Show(PageKind.Install);
@@ -75,7 +100,7 @@ public partial class MainWindow
             install);
         return Page(L.T("menu.agents"), L.T("agent.desc"), null, top,
             Card(L.T("sec.servers"), "help.servers", servers),
-            Card(L.T("agent.file"), null, new WrapPanel { Children = { show, new Panel { Width = 10 }, write } }, preview, status));
+            Card(L.T("agent.file"), null, new WrapPanel { Children = { auto, new Panel { Width = 10 }, show, new Panel { Width = 10 }, write } }, detected, preview, status));
     }
 
     Control BuildMonitor()

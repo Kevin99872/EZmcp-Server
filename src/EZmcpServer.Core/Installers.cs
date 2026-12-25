@@ -60,6 +60,21 @@ public static class Installers
 
     const string StrataSh = "curl -fsSL --connect-timeout 15 --max-time 120 https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o /tmp/strata-install.sh && sh /tmp/strata-install.sh";
 
+    static readonly string GooseWin = string.Join("\n",
+        "$file = Join-Path $env:TEMP 'goose-install.ps1'",
+        "curl.exe -fL --retry 3 -o $file 'https://raw.githubusercontent.com/aaif-goose/goose/main/download_cli.ps1'",
+        "$env:CONFIGURE = 'false'",
+        "if ($LASTEXITCODE -eq 0) { Invoke-Expression (Get-Content -Raw $file) }");
+
+    const string GooseSh = "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh -o /tmp/goose-install.sh && CONFIGURE=false bash /tmp/goose-install.sh";
+
+    const string Codex = "npm install -g @openai/codex", Qwen = "npm install -g @qwen-code/qwen-code@latest", Cline = "npm install -g cline",
+        Kilo = "npm install -g @kilocode/cli", Pi = "npm install -g --ignore-scripts @earendil-works/pi-coding-agent",
+        Vibe = "uv tool install --python 3.14 mistral-vibe", Aider = "uv tool install --force --python python3.12 --with pip aider-chat@latest";
+
+    const string NeedsNodeZh = "需要 Node.js 22 以上（沒有的話請一併勾選）。", NeedsNodeEn = "Needs Node.js 22 or newer (tick it too if missing).",
+        NeedsUvZh = "需要 uv（沒有的話請一併勾選）。", NeedsUvEn = "Needs uv (tick it too if missing).";
+
     /// <summary>uv environment under ~/ezmcp/&lt;name&gt;, used natively on Linux and inside WSL on Windows.</summary>
     static string PyEnv(string name, string package) =>
         "command -v uv >/dev/null || [ -x $HOME/.local/bin/uv ] || curl -LsSf https://astral.sh/uv/install.sh | sh; " +
@@ -84,8 +99,17 @@ public static class Installers
             GuideZh: "需要 Node.js（沒有的話請一併勾選）。", GuideEn: "Needs Node.js (tick it too if missing)."),
         new("hermes", "Hermes Agent", "agent", new[] { "hermes" }, "https://github.com/NousResearch/hermes-agent", Windows: HermesWin, Mac: HermesSh, Linux: HermesSh,
             GuideZh: "下載並執行 Hermes 官方安裝腳本。", GuideEn: "Downloads and runs the official Hermes install script."),
-        new("aider", "Aider", "agent", new[] { "aider" }, "https://aider.chat", "uv tool install aider-chat", "uv tool install aider-chat", "uv tool install aider-chat",
-            GuideZh: "需要 uv（沒有的話請一併勾選）。", GuideEn: "Needs uv (tick it too if missing)."),
+        new("aider", "Aider", "agent", new[] { "aider" }, "https://aider.chat", Aider, Aider, Aider, GuideZh: NeedsUvZh, GuideEn: NeedsUvEn),
+        // the npm names below are the official packages; plain "codex", "qwen" and "pi" belong to other projects
+        new("codex", "Codex CLI", "agent", new[] { "codex" }, "https://github.com/openai/codex", Codex, Codex, Codex, GuideZh: NeedsNodeZh, GuideEn: NeedsNodeEn),
+        new("qwen", "Qwen Code", "agent", new[] { "qwen" }, "https://github.com/QwenLM/qwen-code", Qwen, Qwen, Qwen, GuideZh: NeedsNodeZh, GuideEn: NeedsNodeEn),
+        new("vibe", "Mistral Vibe", "agent", new[] { "vibe" }, "https://github.com/mistralai/mistral-vibe", Vibe, Vibe, Vibe, GuideZh: NeedsUvZh, GuideEn: NeedsUvEn),
+        new("goose", "Goose", "agent", new[] { "goose" }, "https://github.com/aaif-goose/goose", Windows: GooseWin, Mac: GooseSh, Linux: GooseSh,
+            GuideZh: "下載並執行 Goose 官方安裝腳本，略過它的互動設定。", GuideEn: "Downloads and runs the official Goose install script, skipping its interactive setup."),
+        new("cline", "Cline CLI", "agent", new[] { "cline" }, "https://github.com/cline/cline", Cline, Cline, Cline, GuideZh: NeedsNodeZh, GuideEn: NeedsNodeEn),
+        new("kilo", "Kilo Code CLI", "agent", new[] { "kilo" }, "https://github.com/Kilo-Org/kilocode", Kilo, Kilo, Kilo, GuideZh: NeedsNodeZh, GuideEn: NeedsNodeEn),
+        new("pi", "Pi", "agent", new[] { "pi" }, "https://github.com/earendil-works/pi", Pi, Pi, Pi,
+            GuideZh: "需要 Node.js 22.19 以上；Windows 另需 Git Bash。", GuideEn: "Needs Node.js 22.19 or newer; on Windows also Git Bash."),
 
         new("tailscale", "Tailscale", "base", new[] { "tailscale" }, "https://tailscale.com/download",
             "winget install --id Tailscale.Tailscale -e", "brew install --cask tailscale-app", "curl -fsSL https://tailscale.com/install.sh | sh",

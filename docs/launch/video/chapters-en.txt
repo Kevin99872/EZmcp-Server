@@ -1,0 +1,7 @@
+0:00 Why this exists
+0:10 Getting-started checklist
+0:20 Models that fit your GPU
+0:30 Model hub
+0:44 MCP and agent config
+1:03 Share with others
+1:13 Terminal version and how to get it

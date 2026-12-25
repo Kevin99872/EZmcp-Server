@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!--
+  Launch image template. One page, six variants, picked by the query string:
+    cards.html?format=cover|social|square&lang=zh|en
+  Rendered to docs/launch/images by render-cards.mjs.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>EZmcp-Server launch cards</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #05070f; overflow: hidden; }
+  body { font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; color: #e6e9f2; }
+
+  #card {
+    position: relative; overflow: hidden;
+    background:
+      linear-gradient(118deg, transparent 22%, rgba(37, 99, 200, .34) 50%, transparent 78%),
+      linear-gradient(160deg, #0b1020, #05070f 70%);
+  }
+  .cover  { width: 1280px; height: 720px; }
+  .social { width: 1280px; height: 640px; }
+  .square { width: 1080px; height: 1080px; }
+
+  .brand { display: flex; align-items: center; gap: 14px; font-weight: 600; white-space: nowrap; }
+  .brand img { display: block; border: 1px solid rgba(148, 163, 200, .28); border-radius: 22%; }
+  h1 { font-weight: 700; letter-spacing: -.01em; }
+  html[lang="zh-Hant"] h1 { letter-spacing: 0; }
+  /* Every line is broken by hand, so nothing can wrap inside a word. */
+  h1 span, .sub span { display: block; white-space: nowrap; }
+  h1 em {
+    font-style: normal; color: transparent;
+    background: linear-gradient(90deg, #38bdf8, #6366f1);
+    -webkit-background-clip: text; background-clip: text;
+  }
+  .sub { color: #c3cadb; }
+  .foot { color: #a9b2c8; white-space: nowrap; }
+  .shot {
+    position: absolute; overflow: hidden; border-radius: 12px;
+    border: 1px solid rgba(120, 160, 230, .38);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .65), 0 0 90px rgba(56, 120, 248, .22);
+  }
+  /* The captures have a 9px black frame left and right; push it out of view. */
+  .shot img { display: block; width: 101.3%; margin-left: -.65%; }
+
+  /* 1280x720 video thumbnail: text left, tilted window running off the right edge */
+  .cover .text { position: absolute; left: 60px; top: 56px; bottom: 52px; z-index: 2; display: flex; flex-direction: column; }
+  .cover .brand { font-size: 32px; } .cover .brand img { width: 60px; }
+  .cover h1 { margin-top: auto; font-size: 88px; line-height: 1.22; }
+  .cover .sub { margin-top: 26px; font-size: 31px; line-height: 1.45; }
+  .cover .foot { margin-top: auto; font-size: 21px; }
+  .cover .shot { width: 1010px; left: 826px; top: 74px; transform: rotate(-4deg); transform-origin: 0 50%; }
+  html[lang="en"] .cover h1 { font-size: 70px; line-height: 1.16; }
+  html[lang="en"] .cover .sub { font-size: 30px; }
+
+  /* 1280x640 link card: everything that matters is centred, window rises from the bottom */
+  .social .text { position: absolute; left: 0; right: 0; top: 48px; display: flex; flex-direction: column; align-items: center; text-align: center; z-index: 2; }
+  .social .brand { font-size: 27px; } .social .brand img { width: 48px; }
+  .social h1 { margin-top: 22px; font-size: 74px; line-height: 1.2; }
+  .social .sub { margin-top: 14px; font-size: 30px; line-height: 1.4; }
+  .social .foot { margin-top: 14px; font-size: 21px; }
+  .social .shot { width: 960px; left: 160px; top: 356px; }
+  html[lang="en"] .social h1 { font-size: 62px; line-height: 1.12; margin-top: 18px; }
+  html[lang="en"] .social .sub { font-size: 27px; }
+  html[lang="en"] .social .shot { top: 388px; }
+
+  /* 1080x1080 feed post */
+  .square .text { position: absolute; left: 72px; top: 68px; z-index: 2; }
+  .square .brand { font-size: 34px; } .square .brand img { width: 64px; }
+  .square h1 { margin-top: 38px; font-size: 114px; line-height: 1.18; }
+  .square .sub { margin-top: 24px; font-size: 38px; line-height: 1.4; }
+  .square .shot { width: 1040px; left: 72px; top: 592px; transform: rotate(-2deg); transform-origin: 0 0; }
+  .square .foot {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 130px 72px 44px; font-size: 27px; color: #d3d9e8;
+    background: linear-gradient(transparent, rgba(5, 7, 15, .97) 56%);
+  }
+  html[lang="en"] .square h1 { font-size: 88px; line-height: 1.1; margin-top: 34px; }
+  html[lang="en"] .square .sub { font-size: 34px; }
+</style>
+</head>
+<body>
+<div id="card"></div>
+<script>
+  const copy = {
+    zh: {
+      h1: ['<em>本地 LLM</em>，', '不用再手改設定檔'],
+      h1Social: ['<em>本地 LLM</em>，不用再手改設定檔'],
+      sub: ['裝框架・挑模型・設定 MCP，一個工具完成'],
+      foot: '開源・Apache-2.0・github.com/Kevin99872/EZmcp-Server',
+      shots: '../../../website/public/shots/'
+    },
+    en: {
+      h1: ['<em>Local LLMs</em>', 'without hand-editing', 'config files'],
+      h1Social: ['<em>Local LLMs</em> without', 'hand-editing config files'],
+      sub: ['Install frameworks, pick a model that fits, set up MCP'],
+      subCover: ['Install frameworks, pick a model', 'that fits, set up MCP'],
+      foot: 'Open source · Apache-2.0 · github.com/Kevin99872/EZmcp-Server',
+      shots: '../../../website/public/shots/en/'
+    }
+  };
+  const page = { cover: 'models', social: 'quick', square: 'models' };
+
+  const q = new URLSearchParams(location.search);
+  const format = page[q.get('format')] ? q.get('format') : 'cover';
+  const lang = q.get('lang') === 'en' ? 'en' : 'zh';
+  const c = copy[lang];
+  const lines = a => a.map(t => `<span>${t}</span>`).join('');
+  const h1 = format === 'social' ? c.h1Social : c.h1;
+  const sub = format === 'cover' && c.subCover || c.sub;
+  const foot = `<p class="foot">${c.foot}</p>`;
+
+  document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+  const card = document.getElementById('card');
+  card.className = format;
+  card.innerHTML = `
+    <div class="text">
+      <div class="brand"><img src="../../../assets/icon.svg" alt="">EZmcp-Server</div>
+      <h1>${lines(h1)}</h1>
+      <p class="sub">${lines(sub)}</p>
+      ${format === 'square' ? '' : foot}
+    </div>
+    <div class="shot"><img src="${c.shots}${page[format]}.png" alt=""></div>
+    ${format === 'square' ? foot : ''}`;
+</script>
+</body>
+</html>
