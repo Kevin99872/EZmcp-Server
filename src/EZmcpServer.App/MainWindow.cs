@@ -10,7 +10,7 @@ using EZmcpServer.Core;
 
 namespace EZmcpServer.App;
 
-public enum PageKind { Quick, Image, Text, Custom, Models, Optimize, Detect, Theme, Language, Browse, Params, Install, Agents, Monitor, Deploy }
+public enum PageKind { Quick, Image, Text, Custom, Models, Optimize, Detect, Theme, Language, Browse, Params, Install, Agents, Monitor, Deploy, Setup }
 
 public partial class MainWindow : Window
 {
@@ -19,8 +19,9 @@ public partial class MainWindow : Window
     readonly DispatcherTimer _flow = new() { Interval = TimeSpan.FromMilliseconds(40) };
     LinearGradientBrush _bg = new();
     double _angle;
-    public static PageKind InitialPage = PageKind.Quick;
-    PageKind _page = InitialPage;
+    /// <summary>From --page; null = decide on opening.</summary>
+    public static PageKind? InitialPage;
+    PageKind _page = InitialPage ?? (Settings.SetupDone ? PageKind.Quick : PageKind.Setup);
     EnvInfo? _env;
 
     public MainWindow()
@@ -29,7 +30,7 @@ public partial class MainWindow : Window
         _flow.Tick += (_, _) => Flow();
         L.Changed += () => Dispatcher.UIThread.Post(Rebuild);
         Rebuild();
-        _ = RefreshEnvAsync();
+        _ = FirstLookAsync(InitialPage != null);
     }
 
     // ------------------------------------------------------------ shell
@@ -91,7 +92,8 @@ public partial class MainWindow : Window
     {
         _page = k;
         foreach (var (kind, b) in _nav) b.Classes.Set("active", kind == k);
-        _host.PageTransition = animate && Settings.Motion ? new CrossFade(TimeSpan.FromMilliseconds(240)) : null;
+        // never null: a cross-fade leaves the old presenter transparent, and without a transition the next page would appear in it unseen
+        _host.PageTransition = new CrossFade(TimeSpan.FromMilliseconds(animate && Settings.Motion ? 240 : 1));
         _host.Content = k switch
         {
             PageKind.Quick => BuildBuild(L.T("menu.quick"), L.T("quick.desc"), "help.quick", Catalog.QuickSet(), quick: true),
@@ -105,6 +107,7 @@ public partial class MainWindow : Window
             PageKind.Agents => BuildAgents(),
             PageKind.Monitor => BuildMonitor(),
             PageKind.Deploy => BuildDeploy(),
+            PageKind.Setup => BuildSetup(),
             PageKind.Optimize => BuildOptimize(),
             PageKind.Theme => BuildTheme(),
             PageKind.Language => BuildLanguage(),
@@ -133,6 +136,7 @@ public partial class MainWindow : Window
 
         var nav = new StackPanel();
         nav.Children.Add(Group(L.T("nav.build")));
+        nav.Children.Add(Nav(L.T("menu.setup"), PageKind.Setup));
         nav.Children.Add(Nav(L.T("menu.quick"), PageKind.Quick));
         nav.Children.Add(new TextBlock { Text = L.T("menu.detail"), Margin = new Thickness(22, 10, 0, 2), Opacity = .8, FontWeight = FontWeight.SemiBold });
         nav.Children.Add(Nav(L.T("menu.t2i"), PageKind.Image, sub: true));

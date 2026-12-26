@@ -34,7 +34,9 @@ public static class Themes
 
 public static class Settings
 {
-    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ezmcp");
+    /// <summary>EZMCP_HOME moves this program's own files, e.g. to try things out without touching the real settings.</summary>
+    public static string Dir => Environment.GetEnvironmentVariable("EZMCP_HOME") is { Length: > 0 } set ? Path.GetFullPath(set)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ezmcp");
     static string File_ => Path.Combine(Dir, "settings.json");
 
     /// <summary>The language the user chose and saved; a one-off --lang never lands here.</summary>
@@ -45,6 +47,10 @@ public static class Settings
     /// <summary>false = simple mode (people + public access), true = every option.</summary>
     public static bool Advanced { get; set; }
     public static int Users { get; set; } = 1;
+    /// <summary>The setup screen was finished or put off, so it no longer opens by itself.</summary>
+    public static bool SetupDone { get; set; }
+    /// <summary>Start the model server when the desktop app opens. Off until the user agrees to it on the setup screen.</summary>
+    public static bool AutoStart { get; set; }
 
     public static void Load()
     {
@@ -57,6 +63,8 @@ public static class Settings
             if (r.TryGetProperty("theme", out var t) && Themes.Find(t.GetString()) is { } th) Theme = th.Id;
             if (r.TryGetProperty("advanced", out var ad) && ad.ValueKind is JsonValueKind.True or JsonValueKind.False) Advanced = ad.GetBoolean();
             if (r.TryGetProperty("users", out var us) && us.TryGetInt32(out var nu) && nu is >= 1 and <= 64) Users = nu;
+            if (r.TryGetProperty("setupDone", out var sd) && sd.ValueKind is JsonValueKind.True or JsonValueKind.False) SetupDone = sd.GetBoolean();
+            if (r.TryGetProperty("autoStart", out var au) && au.ValueKind is JsonValueKind.True or JsonValueKind.False) AutoStart = au.GetBoolean();
             if (r.TryGetProperty("motion", out var m) && m.ValueKind is JsonValueKind.True or JsonValueKind.False) Motion = m.GetBoolean();
         }
         catch { /* ignore broken settings */ }
@@ -67,7 +75,7 @@ public static class Settings
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(File_, JsonSerializer.Serialize(new { lang = SavedLang is null ? null : SavedLang == Lang.Zh ? "zh" : "en", theme = Theme, motion = Motion, advanced = Advanced, users = Users }));
+            File.WriteAllText(File_, JsonSerializer.Serialize(new { lang = SavedLang is null ? null : SavedLang == Lang.Zh ? "zh" : "en", theme = Theme, motion = Motion, advanced = Advanced, users = Users, setupDone = SetupDone, autoStart = AutoStart }));
         }
         catch { }
     }

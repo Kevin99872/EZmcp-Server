@@ -92,9 +92,8 @@ public static class Readiness
 
         var running = ollama ? env.OllamaRunning : await RespondsAsync(Agents.DefaultEndpoint(fw, env).BaseUrl);
         var server = new SetupStep(L.T("step.server"), running,
-            L.T("step.server.hint", ollama ? "ollama serve" : "ezmcp command"), StepTarget.Params);
+            L.T("step.server.hint", "ezmcp server start"), StepTarget.Params);
 
-        // ollama can only list its models while the service is up
         return ollama ? new() { install, server, model } : new() { install, model, server };
     }
 
@@ -102,15 +101,15 @@ public static class Readiness
     public static string Next(IReadOnlyList<SetupStep> steps) =>
         steps.FirstOrDefault(s => !s.Done) is { } s ? L.T("step.next", s.Title, s.Hint) : L.T("step.done");
 
-    static async Task<bool> RespondsAsync(string baseUrl)
+    internal static async Task<bool> RespondsAsync(string baseUrl, CancellationToken ct = default)
     {
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(600) };
             // any answer (even 401) means something is listening
-            using var res = await http.GetAsync(baseUrl.TrimEnd('/') + "/models");
+            using var res = await http.GetAsync(baseUrl.TrimEnd('/') + "/models", ct);
             return true;
         }
-        catch { return false; }
+        catch when (!ct.IsCancellationRequested) { return false; }
     }
 }

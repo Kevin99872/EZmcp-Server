@@ -6,7 +6,7 @@
 
 架本地 LLM 時，常卡在三件事：手改 MCP 的 JSON 設定檔、不確定哪個模型放得進顯示記憶體、每個框架的啟動參數都不一樣。EZmcp-Server 把這些步驟放進同一個工具，提供桌面版（Avalonia）與終端機介面，支援繁體中文與英文。
 
-這是第一個公開版本，以 Apache-2.0 授權開源。目前沒有預先編譯的執行檔，需要用 .NET 10 SDK 從原始碼建置。
+這是第一個公開版本，以 Apache-2.0 授權開源。提供 Windows、macOS、Linux 安裝包。
 
 ### 主要功能
 
@@ -20,41 +20,36 @@
 - **部署整合包**：產生給使用者端的 `client.zip` 與伺服器啟動腳本，連線需經過檢查金鑰的閘道，預設僅限本機。整合包內含金鑰，請當密碼保管。
 - **資源監看**：查看 CPU、記憶體與 NVIDIA 顯卡用量。
 
-### 開始使用（Windows）
+### 下載與安裝
 
-需要 Git 與 .NET 10 SDK。安裝 SDK 後請重新開啟終端機。
+| 系統 | 檔案 | 安裝方式 |
+|---|---|---|
+| Windows 10 / 11（x64） | `EZmcp-Server-1.0.0-windows-x64-setup.exe` | 執行安裝程式，不需要系統管理員權限 |
+| macOS 14 以上（Apple 晶片） | `EZmcp-Server-1.0.0-macos-arm64.zip` | 解壓縮後把 App 拖到「應用程式」 |
+| macOS 14 以上（Intel） | `EZmcp-Server-1.0.0-macos-x64.zip` | 同上 |
+| Ubuntu 22.04、Debian 12 以上（x64） | `EZmcp-Server-1.0.0-linux-x64.deb` | `sudo apt install ./EZmcp-Server-1.0.0-linux-x64.deb` |
 
-```powershell
-winget install --id Microsoft.DotNet.SDK.10 -e
-```
+安裝包已內含 .NET，不必另外安裝。它們沒有經過程式碼簽章，請只從這個專案的 Releases 頁面下載，並可用 `SHA256SUMS.txt` 核對：
 
-下載、建置並開啟桌面版：
+- **Windows**：出現 SmartScreen 警告時，按「其他資訊」再按「仍要執行」。
+- **macOS**：系統會擋下未經 Apple 公證的 App。確認檔案來源後，執行一次 `xattr -dr com.apple.quarantine /Applications/EZmcp-Server.app` 再開啟。
 
-```powershell
-git clone https://github.com/Kevin99872/EZmcp-Server.git
-cd EZmcp-Server
-dotnet build
-dotnet run --project src/EZmcpServer.App
-```
-
-或使用終端機介面（不加參數會開啟互動式選單）：
-
-```powershell
-dotnet run --project src/EZmcpServer.Cli
-```
+安裝後從開始功能表或應用程式清單開啟桌面版，或在終端機輸入 `ezmcp`。macOS 要先建立連結才有這個指令：`sudo ln -s /Applications/EZmcp-Server.app/Contents/MacOS/EZmcpServer.Cli /usr/local/bin/ezmcp`
 
 第一次使用建議先看狀態，再預覽 MCP 設定，這兩個指令都不會修改 MCP 用戶端設定檔：
 
-```powershell
-dotnet run --project src/EZmcpServer.Cli -- status
-dotnet run --project src/EZmcpServer.Cli -- quick --dry-run
 ```
+ezmcp status
+ezmcp quick --dry-run
+```
+
+也可以[從原始碼執行](https://github.com/Kevin99872/EZmcp-Server#開始使用-getting-started)，需要 .NET 10 SDK。
 
 依安裝方式，MCP 伺服器另需 Node.js、uv、Python 或 Docker。完整步驟、截圖與操作短片請見[專案網站](https://kevin99872.github.io/EZmcp-Server/)。
 
 ### 已知限制
 
-- 目前只在 Windows 上測試過，macOS 與 Linux 路徑未測試。
+- 目前只在 Windows 上測試過。macOS 與 Linux 安裝包只檢查過檔案結構與相依套件，還沒有實際安裝執行過。
 - 安裝腳本只通過語法與模擬執行測試，下載指令只做過預覽，皆尚未實際安裝驗證。
 - 啟動指令的參數取自各框架 2026-12 的官方文件或原始碼，尚未在各框架上實際執行驗證。
 - 代理工具設定已在 Windows 上用 ollama 實際啟動 10 個工具驗證；其他模型框架與 macOS、Linux 尚未測試。Hermes 只用模擬的 64K 上下文測過。
@@ -83,7 +78,7 @@ dotnet run --project src/EZmcpServer.Cli -- quick --dry-run
 
 Setting up a local LLM tends to stall on the same three things: hand-editing MCP JSON config, working out which model fits in your GPU memory, and looking up launch flags that differ for every framework. EZmcp-Server puts those steps in one tool, with a desktop app (Avalonia) and a terminal interface, in Traditional Chinese and English.
 
-This is the first public release, open source under Apache-2.0. There are no prebuilt binaries; you build it from source with the .NET 10 SDK.
+This is the first public release, open source under Apache-2.0. Installers are available for Windows, macOS and Linux.
 
 ### Highlights
 
@@ -97,41 +92,36 @@ This is the first public release, open source under Apache-2.0. There are no pre
 - **Deploy package**: builds a `client.zip` for users and a server start script. Connections go through a gateway that checks a key, and the default is this computer only. The package contains the key, so treat it like a password.
 - **Monitor**: CPU, memory and NVIDIA GPU usage.
 
-### Getting started (Windows)
+### Download and install
 
-You need Git and the .NET 10 SDK. Reopen the terminal after installing the SDK.
+| System | File | How to install |
+|---|---|---|
+| Windows 10 / 11 (x64) | `EZmcp-Server-1.0.0-windows-x64-setup.exe` | Run it; no administrator rights needed |
+| macOS 14 or later (Apple silicon) | `EZmcp-Server-1.0.0-macos-arm64.zip` | Unzip and drag the app to Applications |
+| macOS 14 or later (Intel) | `EZmcp-Server-1.0.0-macos-x64.zip` | Same as above |
+| Ubuntu 22.04, Debian 12 or later (x64) | `EZmcp-Server-1.0.0-linux-x64.deb` | `sudo apt install ./EZmcp-Server-1.0.0-linux-x64.deb` |
 
-```powershell
-winget install --id Microsoft.DotNet.SDK.10 -e
-```
+The packages include .NET, so there is nothing else to install first. They are not code-signed: download them only from this project's Releases page, and check them against `SHA256SUMS.txt` if you like.
 
-Get the source, build it and open the desktop app:
+- **Windows**: if SmartScreen warns you, choose More info, then Run anyway.
+- **macOS**: the system blocks apps that Apple has not notarized. Once you trust the file, run `xattr -dr com.apple.quarantine /Applications/EZmcp-Server.app` once, then open the app.
 
-```powershell
-git clone https://github.com/Kevin99872/EZmcp-Server.git
-cd EZmcp-Server
-dotnet build
-dotnet run --project src/EZmcpServer.App
-```
-
-Or use the terminal interface (no arguments opens the interactive menu):
-
-```powershell
-dotnet run --project src/EZmcpServer.Cli
-```
+Open the desktop app from the Start menu or your app list, or type `ezmcp` in a terminal. On macOS, create the link for that command first: `sudo ln -s /Applications/EZmcp-Server.app/Contents/MacOS/EZmcpServer.Cli /usr/local/bin/ezmcp`
 
 For a first look, check the status and preview the MCP config. Neither command changes your MCP client config:
 
-```powershell
-dotnet run --project src/EZmcpServer.Cli -- status
-dotnet run --project src/EZmcpServer.Cli -- quick --dry-run
 ```
+ezmcp status
+ezmcp quick --dry-run
+```
+
+You can also [run it from source](https://github.com/Kevin99872/EZmcp-Server#開始使用-getting-started) with the .NET 10 SDK.
 
 Depending on the install method, MCP servers also need Node.js, uv, Python or Docker. The [project website](https://kevin99872.github.io/EZmcp-Server/) has the full guide, screenshots and short clips.
 
 ### Known limitations
 
-- Only tested on Windows; the macOS and Linux paths are untested.
+- Only tested on Windows. The macOS and Linux packages have been checked for structure and dependencies but never installed or run.
 - Install scripts have only passed syntax checks and simulated runs, and download commands have only been previewed. No real install has been verified.
 - Launch command options come from each framework's docs or source as of 2026-12. The generated commands have not been run against the frameworks.
 - Agent tool setup was verified on Windows by launching all 10 tools against ollama. Other frameworks, macOS and Linux are untested. Hermes was only tested with a simulated 64K context.

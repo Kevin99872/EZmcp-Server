@@ -33,19 +33,21 @@ An easy installer for existing MCP servers, focused on local LLM tooling. Ships 
 
 ## 功能 Features
 
+- **自動建置**：第一次開啟時若環境不齊，會顯示初始設定畫面，列出將執行的每個動作。按一次「開始」，軟體就會自己安裝缺少的工具（Node.js、uv、ollama）、下載適合顯卡的模型、在背景啟動伺服器、加入並實際測試 MCP 伺服器，再設定代理工具。不會把使用者帶到外部網頁：有套件管理工具就在背景安裝，沒有就下載官方安裝檔、核對簽章後開啟，使用者只要在跳出的視窗按同意。可以停止和重試，已完成的部分不會重做。
+- **模型伺服器**：可在自動建置或參數設定頁一鍵啟動 / 停止，之後開啟本程式時自動啟動（可關閉）。關閉本程式後伺服器會繼續執行。
 - **快速建置**：偵測環境，把推薦且已驗證的 MCP 伺服器寫入用戶端設定。
 - **詳細建置**：文生圖、文字生成、自訂 / 全部，可選安裝方式與僅預覽（dry run）。
 - **模型**：依顯卡記憶體自動挑選適合大小的 ollama 模型，也可手動指定或下載。
 - **模型框架**：ollama、llama.cpp、vLLM、SGLang、LM Studio、KoboldCpp、Strata、mlx-lm、mtplx、oMLX。
 - **模型庫**：以 Hugging Face 公開 API 查詢，分類（任務、函式庫、語言、授權、參數量、其他）、搜尋、排序，並顯示各版本實際大小與是否放得下。搜尋字詞會送到 huggingface.co。
 - **多顯卡**：自動偵測所有顯卡供選擇（預設為顯存最大的獨立顯卡）。Strata 例外：可複選多張卡，或交由 Strata 自動分配。
-- **安裝元件**（設定頁）：勾選缺少的工具與框架，看過腳本後確認，在終端機視窗逐步安裝並提示下一步。Windows 用 winget 與官方下載點（KoboldCpp、Strata），vLLM / SGLang 裝在 WSL。
+- **安裝元件**（設定頁）：勾選缺少的工具與框架，看過將執行的指令後確認，直接在本程式內安裝。Windows 用 winget；Docker 與 LM Studio 會下載官方安裝檔並開啟。需要在終端機回答問題的項目（vLLM / SGLang 裝在 WSL，以及 KoboldCpp、Strata、Goose、Hermes、Tailscale）會另開終端機視窗。
 - **下載模型**：模型庫的每個版本可直接下載（ollama pull 或 `hf download`），下載前顯示大小與指令。
 - **代理工具**：自動偵測已安裝的開源代理工具，依各自的官方格式一鍵加入本機模型與 MCP 伺服器。支援 OpenCode、Codex CLI、Qwen Code、Mistral Vibe、Goose、Cline CLI、Kilo Code CLI、Pi、Hermes Agent、Aider。只改本工具的欄位並先備份原檔；無法安全合併的檔案（例如含註解的 JSON）會略過並說明原因。Hermes 與 Aider 只能設定一個模型，已有自己的模型時一鍵設定會略過，單獨設定才會取代。附啟動腳本，也可從安裝元件頁安裝這些工具。
 - **自動語言**：預設跟隨本機語言，中文系統顯示中文，其他一律英文（含使用者端整合包的執行訊息）；可在語言設定或用 `lang auto|zh|en` 切換。
 - **部署整合包**：一鍵產生 `client.zip`（使用者端解壓縮後執行 `deploy.cmd` / `deploy.sh`，為偵測到的代理工具寫入模型與 MCP 伺服器設定；`--dry-run` 只預覽、`--all` 全部寫入）和伺服器啟動腳本。模型伺服器留在本機，使用者經由需要金鑰的閘道連線。連線範圍可選僅本機（預設）、區域網路、公開外網（需另外確認；使用 Tailscale Funnel 或你自己的 https 反向代理）。整合包內含金鑰，請當密碼保管。
 - **資源監看**：CPU、記憶體、各張 NVIDIA 顯卡使用率 / 顯存 / 溫度 / 功耗，以及執行中的模型程序。
-- **參數設定**：依框架列出可調參數，即時產生啟動指令（只顯示與複製，不會自動執行）。
+- **參數設定**：依框架列出可調參數，即時產生啟動指令，可直接啟動伺服器或複製指令。
 - **優化**：依硬體建議 `OLLAMA_*` 環境變數。
 - **設定**：四種主題色（海洋、紫霞、翡翠、夕陽）與中英雙語，GUI 與 CLI 共用。
 - 每個區塊旁的 (?) 有說明（GUI 為滑鼠停留泡泡，TUI 為灰字提示）。
@@ -55,7 +57,27 @@ An easy installer for existing MCP servers, focused on local LLM tooling. Ships 
 
 ## 開始使用 Getting started
 
-需要 [.NET 10 SDK](https://dotnet.microsoft.com/download)；依安裝方式另需 Node.js、uv、Python 或 Docker。
+到 [Releases](https://github.com/Kevin99872/EZmcp-Server/releases/latest) 下載安裝包：
+
+| 系統 | 檔案 | 安裝方式 |
+|---|---|---|
+| Windows 10 / 11（x64） | `EZmcp-Server-1.0.0-windows-x64-setup.exe` | 執行安裝程式，不需要系統管理員權限 |
+| macOS 14 以上（Apple 晶片） | `EZmcp-Server-1.0.0-macos-arm64.zip` | 解壓縮後把 App 拖到「應用程式」 |
+| macOS 14 以上（Intel） | `EZmcp-Server-1.0.0-macos-x64.zip` | 同上 |
+| Ubuntu 22.04、Debian 12 以上（x64） | `EZmcp-Server-1.0.0-linux-x64.deb` | `sudo apt install ./EZmcp-Server-1.0.0-linux-x64.deb` |
+
+安裝包已內含 .NET，不必另外安裝。它們沒有經過程式碼簽章，請只從這個專案的 Releases 頁面下載，並可用 `SHA256SUMS.txt` 核對：
+
+- **Windows**：出現 SmartScreen 警告時，按「其他資訊」再按「仍要執行」。
+- **macOS**：系統會擋下未經 Apple 公證的 App。確認檔案來源後，執行一次 `xattr -dr com.apple.quarantine /Applications/EZmcp-Server.app` 再開啟。
+
+安裝後從開始功能表或應用程式清單開啟桌面版，或在終端機輸入 `ezmcp`。macOS 要先建立連結才有這個指令：`sudo ln -s /Applications/EZmcp-Server.app/Contents/MacOS/EZmcpServer.Cli /usr/local/bin/ezmcp`
+
+依安裝方式，MCP 伺服器另需 Node.js、uv、Python 或 Docker。
+
+### 從原始碼執行
+
+需要 [.NET 10 SDK](https://dotnet.microsoft.com/download)。
 
 ```powershell
 dotnet run --project src/EZmcpServer.App
@@ -67,7 +89,7 @@ dotnet run --project src/EZmcpServer.Cli
 
 ### 一鍵設定代理工具
 
-先在模型頁或用 `models set` 選好模型，再執行腳本。它會偵測已安裝的工具、列出要改的檔案，確認後才寫入；加 `--dry-run` 只預覽，加工具名稱（如 `codex`）只設定一個。
+先在模型頁或用 `models set` 選好模型。用安裝包的話執行 `ezmcp agent auto`；從原始碼執行的話用以下腳本。它會偵測已安裝的工具、列出要改的檔案，確認後才寫入；加 `--dry-run` 只預覽，加工具名稱（如 `codex`）只設定一個。
 
 ```powershell
 powershell -ExecutionPolicy RemoteSigned -File .\setup-agents.ps1
@@ -94,6 +116,8 @@ sh setup-agents.sh
 | 指令 | 說明 |
 |---|---|
 | (無參數) | 互動式 TUI |
+| `setup` | 自動建置：安裝環境、準備模型、啟動伺服器並完成設定（先確認；`--dry-run` 只預覽、`--yes` 不詢問、`--no-agents` 不設定代理工具） |
+| `server start\|stop\|status` | 在背景啟動 / 停止 / 查看模型伺服器 |
 | `quick` | 快速建置；加 `--dry-run` 只預覽 |
 | `build --type text\|image\|all` | 詳細建置；`--ids a,b` 指定項目 |
 | `list` / `detect` / `dashboard` | 目錄 / 環境偵測 / 儀表板 |
@@ -125,17 +149,23 @@ sh setup-agents.sh
 | `src/EZmcpServer.Cli` | 指令與 TUI（Spectre.Console） |
 | `src/EZmcpServer.App` | Avalonia 桌面版 |
 | `setup-agents.ps1`、`setup-agents.sh` | 一鍵設定代理工具 |
+| `packaging` | 製作安裝包（`python packaging/build.py 1.0.0`，輸出到 `dist/`；Windows 版需 Inno Setup 6）。`packaging/test` 由 GitHub Actions 在 Windows、macOS、Linux 上執行 |
 | `assets` | Icon 與產生腳本（`python assets/make_icon.py`，需 Pillow） |
 
 ## 限制 Limitations
 
-- 目前只在 Windows 上測試過。
-- mtplx / oMLX / mlx-lm 僅支援 Apple Silicon；啟動指令只產生不執行。安裝腳本（Windows 版）只通過語法與模擬執行測試、下載指令只做過預覽，皆尚未實際安裝驗證；macOS / Linux 版未測試。代理工具設定已在 Windows 上用 ollama 與 `qwen2.5:7b` 實際啟動驗證（2026-12-25：OpenCode 2.6.7、Codex 0.180.0、Qwen Code 0.31.1、Mistral Vibe 3.2.9、Goose 1.64.0、Cline 3.0.77、Kilo 7.11.3、Pi 1.11.0、Aider 0.86.2、Hermes 商店版）：模型都有回應，支援 MCP 的工具都接上伺服器。除 Hermes 外也測過經部署閘道連線。Hermes 測試時以模擬方式回報 64K 上下文，尚未搭配真正支援 64K 的模型；其他模型框架與各工具的互動畫面未測。部署閘道只在本機測過，區域網路與外網（Tailscale Funnel）連線尚未實測。
+- 目前只在 Windows 上測試過。macOS 與 Linux 安裝包只檢查過檔案結構與相依套件，還沒有實際安裝執行過。
+- mtplx / oMLX / mlx-lm 僅支援 Apple Silicon；mtplx 等 Apple 專用框架的啟動尚未實測。安裝腳本（Windows 版）只通過語法與模擬執行測試、下載指令只做過預覽，皆尚未實際安裝驗證；macOS / Linux 版未測試。代理工具設定已在 Windows 上用 ollama 與 `qwen2.5:7b` 實際啟動驗證（2026-12-25：OpenCode 2.6.7、Codex 0.180.0、Qwen Code 0.31.1、Mistral Vibe 3.2.9、Goose 1.64.0、Cline 3.0.77、Kilo 7.11.3、Pi 1.11.0、Aider 0.86.2、Hermes 商店版）：模型都有回應，支援 MCP 的工具都接上伺服器。除 Hermes 外也測過經部署閘道連線。Hermes 測試時以模擬方式回報 64K 上下文，尚未搭配真正支援 64K 的模型；其他模型框架與各工具的互動畫面未測。部署閘道只在本機測過，區域網路與外網（Tailscale Funnel）連線尚未實測。
 - 參數名稱取自各框架 2026-12 的官方文件或原始碼，產生的指令尚未在各框架上實際執行驗證。
 - 顯卡偵測已在 NVIDIA + Intel 內顯上測過；AMD 與 Linux、macOS 路徑未測試。
 - 框架、模型與顯卡的選擇存在本工具設定中，不會寫入 MCP 用戶端設定。
 - 目錄中的 `ollama-mcp`、`comfyui-mcp` 套件名稱尚未驗證（介面標示 `[!]`），使用前請確認來源；快速建置不會自動選取。
 - 模型大小為估計值。
+
+- 自動建置已在 Windows 上測過：啟動與停止 ollama、沿用已下載的模型、加入並測試 MCP 伺服器、初始設定畫面。模型下載進度與安裝檔的簽章核對以模擬伺服器測試。從零安裝 Node.js / uv / ollama 的流程，以及 macOS / Linux 版的自動安裝，都還沒有在乾淨的電腦上實際跑過。
+- 自動建置只會自行安裝 ollama；其他框架要先選好模型才會出現在選項中。Strata 需要在終端機回答問題，無法自動啟動。
+
+環境變數 `EZMCP_HOME` 可把本工具自己的設定改放到其他資料夾，方便試用而不動到原本設定。
 
 自訂目錄：`~/.ezmcp/catalog.json`（JSON 陣列，欄位同 `Catalog.cs`）。
 

@@ -3,6 +3,9 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
+# Demo videos are attached to the GitHub Release instead
+docs/launch/video/*.mp4
+
 # dotenv files
 .env
 
@@ -483,3 +486,6 @@ $RECYCLE.BIN/
 
 # website build output
 website/dist/
+
+# Installers built by packaging/build.py
+/dist/

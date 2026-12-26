@@ -1,0 +1,112 @@
+# Builds the installers once, then installs and uses those same files on real Windows, macOS and Linux systems.
+# The tested files can be downloaded from the run (artifact "packages") and attached to a release; nothing is published here.
+name: Packages
+
+on:
+  pull_request:
+    paths: ['src/**', 'packaging/**', 'assets/**', '.github/workflows/packages.yml']
+  push:
+    branches: [main]
+    paths: ['src/**', 'packaging/**', 'assets/**', '.github/workflows/packages.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version number
+        default: 1.0.0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: ${{ inputs.version || '1.0.0' }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: python packaging/build.py "$VERSION"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: |
+            dist/EZmcp-Server-*
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: dist }
+      - run: |
+          New-Item -ItemType Directory shots | Out-Null
+          ./packaging/test/windows.ps1 "dist/EZmcp-Server-$env:VERSION-windows-x64-setup.exe" shots
+        shell: pwsh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'screenshot-${{ matrix.os }}', path: shots, if-no-files-found: ignore }
+
+  macos:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, arch: arm64 }
+          - { os: macos-26, arch: arm64 }
+          - { os: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: dist }
+      - run: |
+          mkdir shots
+          bash packaging/test/macos.sh "dist/EZmcp-Server-$VERSION-macos-${{ matrix.arch }}.zip" shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'screenshot-${{ matrix.os }}', path: shots, if-no-files-found: ignore }
+
+  linux:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04', 'debian:12', 'debian:13']
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: dist }
+      - run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          mkdir shots
+          docker run --rm -e CI=true -v "$PWD:/repo" -w /repo "$IMAGE" \
+            bash packaging/test/linux.sh "/repo/dist/EZmcp-Server-$VERSION-linux-x64.deb" /repo/shots
+          echo "NAME=${IMAGE/:/-}" >> "$GITHUB_ENV"
+        env:
+          IMAGE: ${{ matrix.image }}
+      - uses: actions/upload-artifact@v7
+        if: always() && env.NAME != ''
+        with: { name: 'screenshot-${{ env.NAME }}', path: shots, if-no-files-found: ignore }

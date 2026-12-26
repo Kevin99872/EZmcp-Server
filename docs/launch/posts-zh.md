@@ -18,16 +18,20 @@
 ・依顯示記憶體推薦大小合適的 ollama 模型
 ・搜尋 Hugging Face，看各版本多大、放不放得下
 ・依框架列出參數，產生啟動指令讓你複製執行
+・偵測電腦上的代理工具（OpenCode、Codex、Qwen Code、Goose、Cline 等 10 種），一鍵連到本機模型
 ・安裝缺少的框架與工具，先讓你看過腳本，確認後才執行
 
 先把目前的狀況講清楚：
 
-・只在 Windows 上測試過，macOS 和 Linux 還沒測
-・沒有現成的執行檔，要裝 .NET 10 SDK 從原始碼建置
+・有 Windows、macOS、Linux 安裝包，但只有 Windows 版實際測試過
+・安裝包沒有程式碼簽章，Windows 和 macOS 會跳出警告，處理方式寫在下載頁
 ・安裝腳本只做過語法檢查與模擬執行，還沒有實際安裝驗證；產生的啟動指令也還沒在各框架上實際跑過
 ・可以產生給其他人連線用的部署整合包，但區域網路與外網連線都還沒實測
 
 如果你願意試試看，建議先用「僅預覽」看它打算寫入什麼。手邊有 macOS、Linux 或 AMD 顯卡的朋友，特別需要你的測試結果，成功或失敗都歡迎到 GitHub 開 issue 告訴我。
+
+下載安裝包（Windows、macOS、Linux）：
+https://github.com/Kevin99872/EZmcp-Server/releases/latest
 
 原始碼（Apache-2.0）：
 https://github.com/Kevin99872/EZmcp-Server
@@ -46,8 +50,9 @@ https://kevin99872.github.io/EZmcp-Server/
 ・把 MCP 伺服器寫入設定檔，先備份，也能只預覽
 ・依顯示記憶體推薦 ollama 模型
 ・依框架產生啟動指令，複製就能貼上
+・一鍵把 OpenCode、Codex 等 10 種代理工具接到本機模型
 
-第一個公開版本 v1.0.0。目前只在 Windows 測試過，要用 .NET 10 SDK 從原始碼建置；安裝腳本和啟動指令都還沒有實機驗證。
+第一個公開版本 v1.0.0。有 Windows、macOS、Linux 安裝包，但目前只在 Windows 測試過；安裝框架的腳本和啟動指令都還沒有實機驗證。
 
 有 macOS、Linux 或 AMD 顯卡的朋友，歡迎試用後到 GitHub 回報結果，失敗的也很有幫助。
 
@@ -61,7 +66,7 @@ https://github.com/Kevin99872/EZmcp-Server
 
 開源工具 EZmcp-Server v1.0.0 公開了，有桌面版與終端機介面。
 
-目前只在 Windows 測過，需從原始碼建置。歡迎試用，回報 macOS、Linux、AMD 的結果。
+有三平台安裝包，目前只在 Windows 測過。歡迎試用，回報 macOS、Linux、AMD 的結果。
 https://github.com/Kevin99872/EZmcp-Server
 ```
 
@@ -92,31 +97,37 @@ https://github.com/Kevin99872/EZmcp-Server
 - 依框架列出參數，產生啟動指令供複製
   可選 ollama、llama.cpp、vLLM、SGLang、LM Studio、
   KoboldCpp、Strata、mlx-lm、mtplx、oMLX
+- 偵測代理工具並一鍵連到本機模型，可先預覽，原檔會備份
+  支援 OpenCode、Codex、Qwen Code、Mistral Vibe、Goose、
+  Cline、Kilo Code、Pi、Hermes Agent、Aider
 - 安裝缺少的元件，先顯示腳本，確認後才執行
 
 
 【怎麼跑】
 
-需要 Git 與 .NET 10 SDK，目前沒有現成的執行檔。
+到 Releases 下載安裝包，已內含 .NET：
+https://github.com/Kevin99872/EZmcp-Server/releases/latest
 
-git clone https://github.com/Kevin99872/EZmcp-Server.git
-cd EZmcp-Server
-dotnet build
-dotnet run --project src/EZmcpServer.App
+Windows：setup.exe
+macOS 14 以上：zip（分 Apple 晶片與 Intel）
+Ubuntu 22.04、Debian 12 以上：deb
 
-終端機介面把最後一行換成：
-dotnet run --project src/EZmcpServer.Cli
+安裝包沒有程式碼簽章，Windows 和 macOS 會跳出警告，
+處理方式寫在下載頁。
 
+安裝後開啟桌面版，或在終端機輸入 ezmcp。
 想先看它會寫入什麼，可以只預覽：
-dotnet run --project src/EZmcpServer.Cli -- quick --dry-run
+ezmcp quick --dry-run
 
 
 【目前的限制】
 
-- 只在 Windows 上測試過，macOS、Linux 未測
+- 只在 Windows 上測試過，macOS、Linux 安裝包未實機測試
 - 顯卡偵測只測過 NVIDIA 與 Intel 內顯，AMD 未測
 - 安裝腳本只做過語法檢查與模擬執行，未實際安裝驗證
 - 啟動指令依官方文件或原始碼產生，未在各框架上實際執行
+- 代理工具只在 Windows 搭配 ollama 實際啟動測過
+  其中 Hermes 只用模擬的 64K 上下文測過
 - 部署整合包只在本機測過，區域網路與外網連線未實測
 
 
@@ -161,16 +172,14 @@ https://kevin99872.github.io/EZmcp-Server/
 ・依顯示記憶體推薦 ollama 模型
 ・搜尋 Hugging Face，查看各版本大小與是否放得下
 ・依框架產生啟動指令，供你複製執行
+・一鍵把 OpenCode、Codex、Qwen Code、Goose、Cline 等 10 種代理工具接到本機模型
 
-開始使用（需要 Git 與 .NET 10 SDK）
-git clone https://github.com/Kevin99872/EZmcp-Server.git
-cd EZmcp-Server
-dotnet build
-dotnet run --project src/EZmcpServer.App
+下載安裝包（Windows、macOS、Linux）
+https://github.com/Kevin99872/EZmcp-Server/releases/latest
 
 目前的限制
-・只在 Windows 上測試過
-・沒有預先編譯的執行檔，需從原始碼建置
+・只在 Windows 上測試過，macOS 與 Linux 安裝包還沒有實機測試
+・安裝包沒有程式碼簽章，第一次開啟會有警告
 ・安裝腳本尚未實際安裝驗證，啟動指令尚未在各框架上實際執行
 ・部署功能的區域網路與外網連線尚未實測
 

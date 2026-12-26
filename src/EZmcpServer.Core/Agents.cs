@@ -195,6 +195,8 @@ public static class Agents
             var message = L.Pick("尚未選擇或下載模型，請先到模型庫完成後重新產生此腳本。", "No model picked or downloaded yet: use the Model hub, then create this script again.");
             lines = new() { (win ? "Write-Host " : "echo ") + "'" + message + "'" };
         }
+        // a framework installed a moment ago is not on the PATH this program was started with
+        if (win) lines.Insert(0, "$env:Path += ';' + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')");
         serve = string.Join(Environment.NewLine, lines);
         var path = System.IO.Path.Combine(dir, $"serve-{fw.Id}" + (win ? ".ps1" : ".sh"));
         File.WriteAllText(path, serve + Environment.NewLine, new System.Text.UTF8Encoding(win));

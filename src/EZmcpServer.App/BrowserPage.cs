@@ -176,6 +176,7 @@ public partial class MainWindow
         var top = Card(L.T("lbl.framework"), "help.framework",
             Row(L.T("lbl.framework"), "help.framework", FrameworkBox(Reload)), Muted(fw.Note), GpuPicker(Reload));
         return Page(L.T("menu.params"), L.T("params.desc"), null, top,
+            ServerCard(),
             Card(L.T("params.command"), null, command, actions, status),
             Card(L.T("params.options"), "help.params", rows));
     }

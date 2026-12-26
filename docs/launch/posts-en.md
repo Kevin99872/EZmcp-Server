@@ -21,6 +21,7 @@ I built EZmcp-Server to put those in one place. It has a desktop app (Avalonia) 
 - Recommends an ollama model for your GPU. The rule is simple: estimated size plus 20% has to fit in 90% of VRAM. The built-in list is short (Qwen2.5, Llama 3.1/3.2, Gemma 2), but you can set any tag yourself.
 - Searches Hugging Face and lists each build with its size and whether it fits. Your search words and filters go to huggingface.co.
 - Lists options per framework and generates a launch command to copy. It doesn't run it for you. Covers ollama, llama.cpp, vLLM, SGLang, LM Studio, KoboldCpp, Strata, mlx-lm, mtplx and oMLX.
+- Finds the agent tools you have installed (OpenCode, Codex, Qwen Code, Mistral Vibe, Goose, Cline, Kilo Code, Pi, Hermes Agent, Aider) and points them at your local model in one step, with a preview and a backup.
 - Can install missing frameworks and tools. You see the script first, and nothing is pre-selected.
 - Can build a client package so other people can use your model through a gateway that checks a key. It defaults to this machine only.
 
@@ -29,19 +30,18 @@ I built EZmcp-Server to put those in one place. It has a desktop app (Avalonia) 
 - I've only tested on Windows, with NVIDIA and Intel integrated graphics. macOS, Linux and AMD are untested.
 - The install scripts passed syntax checks and simulated runs, not real installs.
 - Launch flags come from each project's docs or source as of December 2026. I haven't run the generated commands against the frameworks.
+- I launched all 10 agent tools against ollama on Windows and they answered. Other frameworks are untested, and Hermes was only tested with a simulated 64K context.
 - LAN and public access for the gateway are untested, and LAN traffic is plain HTTP.
-- No prebuilt binaries and no automated tests yet. You build it with the .NET 10 SDK.
+- There are packages for Windows, macOS and Linux, but I have never run the macOS and Linux ones. None are code-signed, so Windows and macOS will warn you.
+- No automated tests yet.
 
 **Try it**
 
-    git clone https://github.com/Kevin99872/EZmcp-Server.git
-    cd EZmcp-Server
-    dotnet build
-    dotnet run --project src/EZmcpServer.App
+Download: https://github.com/Kevin99872/EZmcp-Server/releases/latest
 
 To see what it would write without changing your MCP config:
 
-    dotnet run --project src/EZmcpServer.Cli -- quick --dry-run
+    ezmcp quick --dry-run
 
 Repo: https://github.com/Kevin99872/EZmcp-Server
 
@@ -71,20 +71,19 @@ It is a desktop app (Avalonia) and a terminal UI (Spectre.Console) over a shared
 
 - list options for ten frameworks, including ollama, llama.cpp, vLLM and SGLang, and generate a launch command that you copy and run yourself
 
+- detect ten agent tools, including OpenCode, Codex, Goose and Cline, and point them at the local model
+
 - install missing components from a script you read and confirm first
 
 This is a first release and parts of it are unproven. I have only tested on Windows. The install scripts have been through syntax checks and simulated runs, not real installs. The launch flags come from each framework's docs or source, and I have not run the generated commands against them. There is also a key-checking gateway for sharing a model with other people, but I have only tested it locally, not over a LAN or the internet.
 
-There are no prebuilt binaries, so you need the .NET 10 SDK:
+Packages for Windows, macOS and Linux are on the releases page. They are not code-signed, and I have not run the macOS and Linux ones:
 
-  git clone https://github.com/Kevin99872/EZmcp-Server.git
-  cd EZmcp-Server
-  dotnet build
-  dotnet run --project src/EZmcpServer.App
+  https://github.com/Kevin99872/EZmcp-Server/releases/latest
 
 This previews the MCP config changes without writing them:
 
-  dotnet run --project src/EZmcpServer.Cli -- quick --dry-run
+  ezmcp quick --dry-run
 
 Screenshots and a guide: https://kevin99872.github.io/EZmcp-Server/
 
@@ -96,7 +95,7 @@ If you try it, I'd like to know how it goes, especially on macOS, Linux or AMD G
 ```text
 Local LLM setup: hand-edited MCP JSON, guessing what fits your GPU, new flags per framework.
 
-EZmcp-Server is an open-source desktop/terminal tool for this. v1.0.0: tested on Windows only, build from source.
+EZmcp-Server is an open-source desktop/terminal tool for this. v1.0.0: Windows, macOS, Linux; tested on Windows only.
 
 Try it and report macOS/Linux/AMD results:
 https://github.com/Kevin99872/EZmcp-Server
@@ -116,11 +115,13 @@ What it does:
 • Recommends an ollama model based on your video memory
 • Shows the size of Hugging Face model builds and whether they fit
 • Generates a launch command for the framework you choose
+• Connects ten agent tools, including OpenCode, Codex and Cline, to your local model in one step
 
-This is a first public release, and some of it still needs proving. It has only been tested on Windows and is built from source with the .NET 10 SDK. The install scripts have not been verified by a real install, the generated launch commands have not been run against each framework, and sharing a model over a local network or the internet is untested.
+This is a first public release, and some of it still needs proving. There are packages for Windows, macOS and Linux, but only the Windows one has been tested. The install scripts have not been verified by a real install, the generated launch commands have not been run against each framework, and sharing a model over a local network or the internet is untested.
 
 That is where help would matter most. If you have a macOS or Linux machine, or an AMD GPU, please try it and report what works and what doesn't in a GitHub issue.
 
+Download: https://github.com/Kevin99872/EZmcp-Server/releases/latest
 Source code (Apache-2.0): https://github.com/Kevin99872/EZmcp-Server
 Guide and screenshots: https://kevin99872.github.io/EZmcp-Server/
 ```
@@ -153,16 +154,14 @@ What it does
 • Recommends an ollama model that fits your video memory
 • Searches Hugging Face and shows build sizes and whether they fit
 • Generates a launch command for you to copy and run
+• Connects 10 agent tools (OpenCode, Codex, Qwen Code, Goose, Cline and more) to your local model in one step
 
-Get started (needs Git and the .NET 10 SDK)
-git clone https://github.com/Kevin99872/EZmcp-Server.git
-cd EZmcp-Server
-dotnet build
-dotnet run --project src/EZmcpServer.App
+Download (Windows, macOS, Linux)
+https://github.com/Kevin99872/EZmcp-Server/releases/latest
 
 Current limitations
-• Only tested on Windows
-• No prebuilt binaries; you build from source
+• Only tested on Windows; the macOS and Linux packages have not been run
+• The packages are not code-signed, so expect a warning on first launch
 • Install scripts have not been verified by a real install, and launch commands have not been run against each framework
 • LAN and public access for the deploy feature are untested
 

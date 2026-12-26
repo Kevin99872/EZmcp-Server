@@ -237,8 +237,8 @@ public static class L
                               "Strata does not need the model to fit in VRAM. Per its docs a 6 GB card starts the Qwen4 packs; other models differ, so check the model page."),
 
         ["menu.params"] = ("參數設定", "Parameters"),
-        ["params.desc"] = ("依所選框架列出可調參數。留空代表沿用框架預設；啟動指令即時產生，不會自動執行。",
-                           "Options for the chosen framework. Blank keeps the framework's default; the launch command updates live and is not run for you."),
+        ["params.desc"] = ("依所選框架列出可調參數。留空代表沿用框架預設；可直接在這裡啟動伺服器，或複製指令自行執行。",
+                           "Options for the chosen framework. Blank keeps the framework's default; start the server right here, or copy the command and run it yourself."),
         ["params.options"] = ("可調參數", "Options"),
         ["params.command"] = ("啟動指令", "Launch command"),
         ["params.default"] = ("（預設）", "(default)"),
@@ -257,15 +257,15 @@ public static class L
         ["inst.frameworks"] = ("模型框架", "Model frameworks"),
         ["inst.yes"] = ("已安裝", "installed"),
         ["inst.no"] = ("未安裝", "not installed"),
-        ["inst.manual"] = ("需手動安裝", "manual install"),
+        ["inst.manual"] = ("此系統尚不支援自動安裝", "no automatic install on this system"),
         ["inst.unsupported"] = ("此電腦不支援", "not supported here"),
-        ["inst.page"] = ("官方頁面", "Official page"),
         ["inst.selected"] = ("下一步：安裝所選", "Next: install selected"),
-        ["inst.review"] = ("將執行以下腳本，確認後會開啟終端機視窗逐步安裝：", "This script will run in a terminal window, step by step, after you confirm:"),
+        ["inst.review"] = ("確認後會依序執行以下安裝（即表示接受這些軟體的授權條款）：", "After you confirm, these installs run in order (which accepts the license terms of the software):"),
         ["inst.confirm"] = ("確認安裝", "Confirm install"),
         ["inst.recheck"] = ("重新檢查", "Check again"),
         ["inst.started"] = ("已開啟終端機視窗執行安裝；授權條款與權限提示請在該視窗回覆。完成後請重新開啟本程式。",
                             "A terminal window is running the install; answer any terms or permission prompts there. Reopen this app afterwards."),
+        ["inst.terminal"] = ("以下項目會在終端機視窗執行：", "These run in a terminal window:"),
         ["inst.done"] = ("{0} 安裝完成。", "{0} installed."),
         ["inst.failed"] = ("{0} 安裝未完成（代碼 {1}）。", "{0} was not installed (exit code {1})."),
         ["inst.path"] = ("新安裝的指令需重新開啟終端機或本程式後才偵測得到。", "Reopen the terminal or app so new commands are detected."),
@@ -273,7 +273,7 @@ public static class L
         ["help.install"] = ("勾選要裝的項目，看過腳本後確認。Windows 用 winget 與官方下載點；vLLM / SGLang 裝在 WSL。只有你勾選並確認的項目才會執行。",
                             "Tick items, review the script, confirm. Windows uses winget and official downloads; vLLM / SGLang go into WSL. Only what you confirm runs."),
 
-        ["inst.retry"] = ("{0} 尚未完成。可依上方訊息處理後重試，或參考 {1}", "{0} did not finish. Fix what is reported above and retry, or see {1}"),
+        ["inst.retry"] = ("{0} 尚未完成。可依上方訊息處理後重試。", "{0} did not finish. Fix what is reported above and retry."),
         ["inst.all"] = ("勾選全部缺少的項目", "Tick everything missing"),
         ["inst.script"] = ("查看將執行的腳本", "Review the script"),
         ["dl.button"] = ("下載模型", "Download"),
@@ -337,6 +337,77 @@ public static class L
         ["deploy.public"] = ("公開到外網", "Public internet"),
         ["deploy.url"] = ("公開網址 (https)", "Public URL (https)"),
         ["deploy.urlhint"] = ("留空則使用 Tailscale Funnel", "empty = use Tailscale Funnel"),
+        ["fetch.plan"] = ("下載 {0} 並開啟安裝程式", "download {0} and open the installer"),
+        ["fetch.from"] = ("下載：{0}", "Downloading: {0}"),
+        ["fetch.loading"] = ("正在下載 {0}：{1} / {2} MB", "Downloading {0}: {1} / {2} MB"),
+        ["fetch.approve"] = ("已開啟 {0} 的安裝程式，請在跳出的視窗按同意完成安裝。", "The {0} installer is open: approve it in the window that appeared."),
+        ["fetch.notdone"] = ("{0} 的安裝程式已結束，但沒有完成安裝。", "The {0} installer closed without installing it."),
+        ["fetch.broken"] = ("{0} 下載不完整，請重試。", "The {0} download is damaged; try again."),
+        ["fetch.unsigned"] = ("{0} 安裝檔的數位簽章不符，已刪除且沒有執行。", "The {0} installer does not carry the expected signature; it was deleted and not run."),
+
+        ["menu.setup"] = ("自動建置", "Auto setup"),
+        ["setup.desc"] = ("軟體會自己下載並安裝缺少的環境、準備模型、啟動伺服器並完成設定。需要權限時，請在跳出的視窗按同意。",
+                          "Downloads and installs what is missing, gets a model, starts the server and writes the settings. Approve the permission windows that appear."),
+        ["setup.welcome"] = ("初始設定", "First-time setup"),
+        ["setup.checkingpc"] = ("正在檢查這台電腦的環境…", "Checking this computer…"),
+        ["setup.options"] = ("選項", "Options"),
+        ["setup.clients"] = ("加入 MCP 伺服器到", "Add MCP servers to"),
+        ["setup.agentsbox"] = ("設定偵測到的代理工具", "Set up the agent tools found here"),
+        ["setup.autostart"] = ("開啟本程式時自動啟動模型伺服器", "Start the model server when this app opens"),
+        ["setup.will"] = ("將會執行", "What will happen"),
+        ["setup.will.install"] = ("安裝 {0}：{1}", "Install {0}: {1}"),
+        ["setup.will.none"] = ("{0}：此系統尚不支援自動安裝", "{0}: cannot be installed automatically on this system"),
+        ["setup.will.model"] = ("下載模型 {0}{1}", "Download the model {0}{1}"),
+        ["setup.will.server"] = ("在背景啟動 {0} 伺服器（關閉本程式後仍會繼續執行）", "Start the {0} server in the background (it keeps running after this app is closed)"),
+        ["setup.will.framework"] = ("把模型框架從 {0} 改為 {1}", "Switch the model framework from {0} to {1}"),
+        ["setup.will.mcp"] = ("加入 MCP 伺服器 {0} 到 {1}（先備份，不更動既有項目）", "Add the MCP servers {0} to {1} (backed up first, existing entries untouched)"),
+        ["setup.will.agents"] = ("設定代理工具：{0}（先備份）", "Set up agent tools: {0} (backed up first)"),
+        ["setup.consent"] = ("按下開始即表示你同意安裝上列軟體，並接受它們的授權條款。", "By pressing start you agree to install the software listed above and accept its license terms."),
+        ["setup.start"] = ("開始自動建置", "Start"),
+        ["setup.later"] = ("稍後再說", "Not now"),
+        ["setup.stop"] = ("停止", "Stop"),
+        ["setup.retry"] = ("重試未完成的項目", "Retry what is missing"),
+        ["setup.again"] = ("回到選項", "Back to options"),
+        ["setup.progress"] = ("進度", "Progress"),
+        ["setup.ok"] = ("全部完成，可以開始使用了。MCP 用戶端與代理工具請重新啟動一次。", "All done and ready to use. Restart your MCP client and agent tools once."),
+        ["setup.partly"] = ("有項目未完成，請看上方說明後重試。已完成的部分不會重做。", "Some steps did not finish; see above and retry. Finished steps are not repeated."),
+        ["setup.stage.tools"] = ("基礎工具", "Base tools"),
+        ["setup.stage.framework"] = ("模型框架", "Model framework"),
+        ["setup.stage.server"] = ("模型伺服器", "Model server"),
+        ["setup.stage.model"] = ("模型", "Model"),
+        ["setup.stage.mcp"] = ("MCP 伺服器", "MCP servers"),
+        ["setup.stage.agents"] = ("代理工具", "Agent tools"),
+        ["setup.present"] = ("已具備，不需處理", "already in place"),
+        ["setup.installing"] = ("正在安裝 {0}…如跳出權限視窗請按同意", "Installing {0}… approve the permission window if one appears"),
+        ["setup.installed"] = ("已安裝：{0}", "installed: {0}"),
+        ["setup.notinstalled"] = ("沒有完成安裝：{0}。原因請看紀錄，按重試會再次下載並開啟安裝。", "not installed: {0}. The log says why; retry downloads and opens the installer again."),
+        ["setup.hasmodel"] = ("{0} 已下載", "{0} is already downloaded"),
+        ["setup.nospace"] = ("磁碟空間不足：{0} 約需 {1} GB，目前剩 {2} GB。請改選較小的模型。", "Not enough disk space: {0} needs about {1} GB, {2} GB is free. Pick a smaller model."),
+        ["setup.noclient"] = ("沒有選擇 MCP 用戶端", "no MCP client selected"),
+        ["setup.noagent"] = ("沒有要設定的代理工具", "no agent tool to set up"),
+        ["setup.blocked"] = ("前面的步驟未完成，已略過", "skipped because an earlier step did not finish"),
+        ["setup.stopped"] = ("已停止", "stopped"),
+        ["setup.checking"] = ("正在測試 {0}（第一次會下載套件）", "Testing {0} (the first time downloads its package)"),
+        ["setup.mcpok"] = ("{0}：可以正常啟動", "{0}: starts correctly"),
+        ["setup.mcpbad"] = ("{0}：無法啟動（{1}）", "{0}: does not start ({1})"),
+        ["setup.mcpdone"] = ("已加入並測試：{0}", "added and tested: {0}"),
+        ["setup.mcpmissing"] = ("{0} 個伺服器沒有寫入 {1}", "{0} server(s) not written to {1}"),
+        ["setup.badconfig"] = ("設定檔格式有誤，為免遺失內容沒有更動：{0}", "The config file is not valid JSON, so it was left alone: {0}"),
+        ["setup.noanswer"] = ("沒有回應", "no answer"),
+        ["setup.none"] = ("不需要任何動作，環境已就緒。", "Nothing to do: everything is in place."),
+
+        ["server.title"] = ("模型伺服器", "Model server"),
+        ["server.start"] = ("啟動伺服器", "Start server"),
+        ["server.stop"] = ("停止伺服器", "Stop server"),
+        ["server.already"] = ("{0} 已在執行：{1}", "{0} is already running: {1}"),
+        ["server.ready"] = ("{0} 已啟動：{1}", "{0} is running: {1}"),
+        ["server.starting"] = ("正在啟動 {0}…（紀錄：{1}）", "Starting {0}… (log: {1})"),
+        ["server.failed"] = ("{0} 沒有啟動成功：{1}（紀錄：{2}）", "{0} did not start: {1} (log: {2})"),
+        ["server.cannot"] = ("{0} 還不能自動啟動：請先選擇模型。Strata 需要在終端機回答問題，無法自動啟動。", "{0} cannot be started automatically yet: pick a model first. Strata asks questions in the terminal, so it cannot be automated."),
+        ["server.off"] = ("{0} 沒有在執行", "{0} is not running"),
+        ["server.stopped"] = ("已停止伺服器", "Server stopped"),
+        ["server.notours"] = ("沒有由本程式啟動的伺服器", "No server was started from here"),
+
         ["step.title"] = ("開始使用", "Getting started"),
         ["step.framework"] = ("安裝 {0}", "Install {0}"),
         ["step.framework.hint"] = ("到「設定 > 安裝元件」（指令列：ezmcp install）", "Settings > Components (command line: ezmcp install)"),
@@ -344,7 +415,7 @@ public static class L
         ["step.model.ollama"] = ("到「模型」頁下載（指令列：ezmcp models pull）", "Models page (command line: ezmcp models pull)"),
         ["step.model.hint"] = ("到「模型庫」挑選（指令列：ezmcp search）", "Model hub (command line: ezmcp search)"),
         ["step.server"] = ("啟動模型伺服器", "Start the model server"),
-        ["step.server.hint"] = ("在終端機執行啟動指令（{0}）", "Run the start command in a terminal ({0})"),
+        ["step.server.hint"] = ("到「參數設定」按「啟動伺服器」（指令列：{0}）", "Press Start server on the Parameters page (command line: {0})"),
         ["step.next"] = ("下一步：{0} - {1}", "Next: {0} - {1}"),
         ["step.done"] = ("已就緒，可以設定代理工具或產生部署整合包。", "Ready: set up an agent tool or build a deployment package."),
         ["step.go"] = ("前往", "Go"),
@@ -457,6 +528,8 @@ public static class L
   framework [id]      顯示 / 設定模型框架 (ollama llamacpp vllm sglang lmstudio koboldcpp strata mlxlm mtplx omlx)
   gpu [n|auto]        列出 / 選擇顯卡（Strata 可用 0,1）
   params [名稱 值]    列出 / 設定目前框架的參數（值給 - 清除，params reset 全清）
+  setup               自動建置：安裝環境、準備模型、啟動伺服器並完成設定（--dry-run 只預覽，--yes 不詢問，--no-agents 不設定代理工具）
+  server start|stop|status  在背景啟動 / 停止 / 查看模型伺服器
   command             顯示目前的啟動指令
   monitor [--once]    即時資源監看
   deploy [--expose local|lan|public] [--url https://..] [--port 8787]  產生部署整合包
@@ -497,6 +570,8 @@ Usage: ezmcp [command] [options]
   framework [id]      show / set the model framework (ollama llamacpp vllm sglang lmstudio koboldcpp strata mlxlm mtplx omlx)
   gpu [n|auto]        list / choose graphics cards (Strata accepts 0,1)
   params [name value] list / set framework options (- clears, params reset clears all)
+  setup               auto setup: install the environment, get a model, start the server, write the settings (--dry-run previews, --yes skips the question, --no-agents leaves agent tools alone)
+  server start|stop|status  run the model server in the background / stop it / show it
   command             print the launch command
   monitor [--once]    live resource monitor
   deploy [--expose local|lan|public] [--url https://..] [--port 8787]  build the deploy bundle

@@ -46,6 +46,7 @@ var yes = Flag("--yes");
 var apply = Flag("--apply");
 var once = Flag("--once");
 var replace = Flag("--replace");
+var noAgents = Flag("--no-agents");
 var cmd = raw.FirstOrDefault()?.ToLowerInvariant();
 
 ClientTarget client;
@@ -83,6 +84,8 @@ try
         case "detect": Console.WriteLine(Detector.Describe(await Detector.DetectAsync())); return 0;
         case "models": return await Models(raw.ElementAtOrDefault(1)?.ToLowerInvariant(), raw.ElementAtOrDefault(2));
         case "params": return SetParam(raw.ElementAtOrDefault(1), raw.ElementAtOrDefault(2));
+        case "setup": return await Setup();
+        case "server": return await Server(raw.ElementAtOrDefault(1)?.ToLowerInvariant());
         case "command": Console.WriteLine(Launch.Build(Frameworks.Current, card: (await Detector.DetectAsync()).Gpu)); return 0;
         case "install": return await Install(raw.ElementAtOrDefault(1));
         case "download": return await DownloadModel(raw.ElementAtOrDefault(1), raw.ElementAtOrDefault(2));
@@ -109,6 +112,46 @@ try
 catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
 
 // ---- commands ----
+async Task<int> Setup()
+{
+    var env = await Detector.DetectAsync();
+    var o = AutoSetup.Defaults(env);
+    if (customPath != null) { Console.Error.WriteLine("ezmcp setup [--client desktop|cursor|project] [--no-agents] [--dry-run] [--yes]"); return 2; }
+    if (clientStr != null) o = o with { Clients = new[] { client } };
+    if (noAgents) o = o with { ConfigureAgents = false };
+    Console.WriteLine(L.T("setup.will") + ":");
+    foreach (var line in AutoSetup.Describe(o, env)) Console.WriteLine("  - " + line);
+    if (dry) return 0;
+    if (AutoSetup.Plan(o, env).Install.Count > 0) Console.WriteLine(L.T("setup.consent"));
+    if (!yes)
+    {
+        Console.Write(L.T("cli.confirm"));
+        if (!(Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes")) return 1;
+    }
+    return await Tui.RunSetup(o) ? 0 : 1;
+}
+
+async Task<int> Server(string? action)
+{
+    var fw = Frameworks.Current;
+    switch (action)
+    {
+        case "start":
+            var (ok, message) = await ModelServer.StartAsync(fw, (await Detector.DetectAsync()).Gpu, Console.WriteLine);
+            Console.WriteLine(message);
+            return ok ? 0 : 1;
+        case "stop":
+            var stopped = ModelServer.Stop();
+            Console.WriteLine(L.T(stopped ? "server.stopped" : "server.notours"));
+            return stopped ? 0 : 1;
+        case null or "status":
+            var on = await ModelServer.RespondsAsync(fw);
+            Console.WriteLine(on ? L.T("server.already", fw.Name, Agents.DefaultEndpoint(fw).BaseUrl) : L.T("server.off", fw.Name));
+            return on ? 0 : 1;
+        default: Console.Error.WriteLine("ezmcp server start|stop|status"); return 2;
+    }
+}
+
 void PrintList(List<McpServerDef> list)
 {
     int i = 1;
@@ -201,7 +244,7 @@ async Task<int> Install(string? id)
         var item = Installers.Find(id);
         if (item == null) { Console.Error.WriteLine("ezmcp install <all|" + string.Join("|", Installers.All.Select(c => c.Id)) + ">"); return 2; }
         if (item.Installed) { Console.WriteLine($"{item.Name}: {item.Status}"); return 0; }
-        if (item.Command == null) { Console.WriteLine($"{item.Name}: {item.Status}  {item.Url}"); return 1; }
+        if (item.Command == null) { Console.WriteLine($"{item.Name}: {item.Status}"); return 1; }
         items = new() { item };
     }
     if (items.Count == 0) { Console.WriteLine(L.T("log.nothing")); return 0; }

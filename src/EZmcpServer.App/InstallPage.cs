@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using EZmcpServer.Core;
 
 namespace EZmcpServer.App;
@@ -18,6 +19,15 @@ public partial class MainWindow
         var review = new StackPanel { Spacing = 8, IsVisible = false, Children = { Muted(L.T("inst.review")), preview, confirm } };
         var install = new Button { Content = L.T("inst.selected"), IsEnabled = false }; install.Classes.Add("primary");
 
+        var log = LogBox(); log.IsVisible = false;
+        var progress = new ProgressBar { Height = 6, Maximum = 100, IsVisible = false };
+        // what needs answers in a terminal (WSL, vendor scripts) comes after everything that runs right here
+        (List<Component> Here, List<Component> Terminal) Split()
+        {
+            var all = Installers.Ordered(picked);
+            return (all.Where(SetupFiles.Can).ToList(), all.Where(c => !SetupFiles.Can(c)).ToList());
+        }
+
         var cards = new List<Control>();
         var boxes = new List<CheckBox>();
         foreach (var group in Installers.Ordered(Installers.All).GroupBy(c => c.Group))
@@ -26,7 +36,7 @@ public partial class MainWindow
             foreach (var c in group)
             {
                 var installed = c.Installed;
-                var box = new CheckBox { Content = c.Name, Width = 220, IsEnabled = !installed && c.Command != null };
+                var box = new CheckBox { Content = c.Name, Width = 220, IsEnabled = !installed && !c.Unsupported && (c.Command != null || SetupFiles.Can(c)) };
                 box.IsCheckedChanged += (_, _) =>
                 {
                     if (box.IsChecked == true) picked.Add(c); else picked.Remove(c);
@@ -39,9 +49,6 @@ public partial class MainWindow
                     Foreground = installed ? Brushes.MediumSeaGreen : c.Unsupported ? Brushes.Gray : Brushes.Orange,
                 };
                 var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { box, state } };
-                var page = new Button { Content = L.T("inst.page") }; page.Classes.Add("chip");
-                page.Click += (_, _) => Scripts.OpenPage(c.Url);
-                line.Children.Add(page);
                 boxes.Add(box);
                 rows.Children.Add(line);
                 if (!installed && !c.Unsupported && c.Guide.Length > 0)
@@ -57,20 +64,42 @@ public partial class MainWindow
 
         install.Click += (_, _) =>
         {
-            preview.Text = Installers.Script(Installers.Ordered(picked));
+            var (here, terminal) = Split();
+            preview.Text = string.Join(Environment.NewLine, here.Select(c => $"{c.Name}: {SetupFiles.Describe(c)}"))
+                + (terminal.Count == 0 ? "" : $"{Environment.NewLine}{Environment.NewLine}{L.T("inst.terminal")}{Environment.NewLine}{Installers.Script(terminal)}");
             review.IsVisible = true;
             status.Text = "";
         };
         confirm.Click += async (_, _) =>
         {
-            review.IsVisible = false;
+            var (here, terminal) = Split();
+            (review.IsVisible, install.IsEnabled, log.IsVisible, progress.IsVisible) = (false, false, true, true);
+            foreach (var b in boxes) b.IsEnabled = false;       // the list must not change while it is being worked through
+            var failed = new List<string>();
+            foreach (var c in here)
+            {
+                try
+                {
+                    if (await Task.Run(() => SetupFiles.InstallAsync(c, line => Append(log, line), (text, percent) => Dispatcher.UIThread.Post(() =>
+                        (status.Text, progress.IsIndeterminate, progress.Value) = (text, percent == null, percent ?? 0))))) continue;
+                }
+                catch (Exception ex) { Append(log, $"{c.Name}: {ex.Message}"); }
+                failed.Add(c.Name);
+            }
+            progress.IsVisible = false;
+            var result = failed.Count == 0 ? "" : L.T("setup.notinstalled", string.Join(", ", failed));
             try
             {
-                if (Scripts.OpenWindow("install", preview.Text ?? "")) { status.Text = L.T("inst.started"); return; }
-                if (TopLevel.GetTopLevel(this)?.Clipboard is { } clip) await clip.SetTextAsync(preview.Text ?? "");
-                status.Text = L.T("hub.copied");
+                if (terminal.Count > 0)
+                {
+                    var script = Installers.Script(terminal);
+                    if (Scripts.OpenWindow("install", script)) result += "\n" + L.T("inst.started");
+                    else if (TopLevel.GetTopLevel(this)?.Clipboard is { } clip) { await clip.SetTextAsync(script); result += "\n" + L.T("hub.copied"); }
+                }
             }
-            catch (Exception ex) { status.Text = ex.Message; }
+            catch (Exception ex) { result += "\n" + ex.Message; }
+            // Progress posts are queued, so the final word is queued behind them
+            Dispatcher.UIThread.Post(() => status.Text = result.Trim() is { Length: > 0 } text ? text : L.T("setup.installed", string.Join(", ", here.Select(c => c.Name))));
         };
         var recheck = new Button { Content = L.T("inst.recheck") }; recheck.Classes.Add("ghost");
         recheck.Click += (_, _) => Show(PageKind.Install, false);
@@ -79,7 +108,7 @@ public partial class MainWindow
         all.Click += (_, _) => { foreach (var b in boxes.Where(b => b.IsEnabled)) b.IsChecked = true; };
 
         cards.Add(Card(L.T("sec.actions"), "help.install",
-            new WrapPanel { Children = { all, new Panel { Width = 10 }, install, new Panel { Width = 10 }, recheck } }, review, status));
+            new WrapPanel { Children = { all, new Panel { Width = 10 }, install, new Panel { Width = 10 }, recheck } }, review, status, progress, log));
         return Page(L.T("menu.install"), L.T("inst.desc"), null, cards.ToArray());
     }
 }

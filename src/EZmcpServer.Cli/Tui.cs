@@ -7,7 +7,7 @@ namespace EZmcpServer.Cli;
 /// <summary>Terminal "desktop" UI: themed panels, gradient title, arrow-key menus. Mirrors the GUI sidebar.</summary>
 public static class Tui
 {
-    enum Act { Quick, Image, Text, Custom, Models, Optimize, Detect, Lang, Theme, Hub, Gpu, Params, Install, Agents, Monitor, Deploy, Exit }
+    enum Act { Setup, Quick, Image, Text, Custom, Models, Optimize, Detect, Lang, Theme, Hub, Gpu, Params, Install, Agents, Monitor, Deploy, Exit }
     record Item(Act Act, string Label);
 
     static ThemeDef Th => Themes.Current;
@@ -97,6 +97,13 @@ public static class Tui
         }
 
         var env = await Scan();
+        if (!Settings.SetupDone)
+        {
+            // offered once: whatever the answer, it stays in the menu afterwards
+            if (await AutoSetup.NeededAsync(env)) { await SetupFlow(env); env = await Scan(); }
+            Settings.SetupDone = true;
+            Settings.Save();
+        }
         while (true)
         {
             AnsiConsole.Clear();
@@ -113,6 +120,7 @@ public static class Tui
                 .UseConverter(i => Markup.Escape(i.Label))
                 .AddChoiceGroup(new Item(Act.Exit, L.T("nav.build")), new[]
                 {
+                    new Item(Act.Setup, L.T("menu.setup")),
                     new Item(Act.Quick, L.T("menu.quick")),
                     new Item(Act.Image, L.T("menu.detail") + " > " + L.T("menu.t2i")),
                     new Item(Act.Text, L.T("menu.detail") + " > " + L.T("menu.text")),
@@ -143,6 +151,7 @@ public static class Tui
             {
                 switch (act)
                 {
+                    case Act.Setup: await SetupFlow(env); env = await Scan(); break;
                     case Act.Quick: await BuildFlow(L.T("menu.quick"), Catalog.QuickSet(), quick: true, env); break;
                     case Act.Image: await BuildFlow(L.T("menu.t2i"), Catalog.ByType("image"), false, env); break;
                     case Act.Text: await BuildFlow(L.T("menu.text"), Catalog.ByType("text"), false, env); break;
@@ -183,6 +192,56 @@ public static class Tui
             .HighlightStyle(new Style(Color.Black, Ca, Decoration.Bold))
             .UseConverter(x => Markup.Escape(label(x)))
             .AddChoices(items);
+
+    // ------------------------------------------------------------ auto setup
+    static async Task SetupFlow(EnvInfo env)
+    {
+        AnsiConsole.Clear();
+        Banner(L.T(Settings.SetupDone ? "menu.setup" : "setup.welcome"));
+        AnsiConsole.MarkupLine($"[grey]{Markup.Escape(L.T("setup.desc"))}[/]");
+        var o = AutoSetup.Defaults(env);
+        if (o.Framework.Id == "ollama")
+        {
+            var best = o.Model!;
+            var models = AutoSetup.Models(env);
+            if (models.Remove(best)) models.Insert(0, best);
+            o = o with { Model = AnsiConsole.Prompt(Menu(L.T("lbl.model"), "", models, t => t + (ModelAdvisor.IsInstalled(t, env) ? $"  ({L.T("models.installed")})"
+                : ModelAdvisor.Models.FirstOrDefault(m => m.Tag == t) is { } m ? $"  (~{m.SizeGb:0.#} GB)" : ""))) };
+        }
+        AnsiConsole.Write(Block(L.T("setup.will"), new Text(string.Join("\n", AutoSetup.Describe(o, env).Select(l => "- " + l)))));
+        if (AutoSetup.Plan(o, env).Install.Count > 0) AnsiConsole.MarkupLine($"[grey]{Markup.Escape(L.T("setup.consent"))}[/]");
+        if (!AnsiConsole.Confirm(Markup.Escape(L.T("setup.start") + "?"), false)) return;
+        await RunSetup(o);
+        Pause();
+    }
+
+    /// <summary>Runs the setup with plain log lines, so it also reads well in a file. Ctrl+C stops it between steps.</summary>
+    public static async Task<bool> RunSetup(SetupOptions options)
+    {
+        using var stop = new CancellationTokenSource();
+        ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
+        Console.CancelKeyPress += onCancel;
+        var shown = "";
+        var gate = new object();
+        AutoSetup? run = null;
+        void Clear() { if (shown.Length > 0) { Console.Write("\r" + new string(' ', Math.Min(shown.Length * 2, Console.WindowWidth - 1)) + "\r"); shown = ""; } }
+        try
+        {
+            run = new AutoSetup(options, line => { lock (gate) { Clear(); Console.WriteLine(line); } }, () =>
+            {
+                // the download percentage stays on one line, and out of redirected output
+                if (Console.IsOutputRedirected || run?.Stages.FirstOrDefault(s => s.State == StageState.Running && s.Percent != null) is not { } s) return;
+                lock (gate) { Clear(); Console.Write(shown = $"  {s.Percent:0}%  {s.Detail}"); }
+            });
+            var ok = await run.RunAsync(stop.Token);
+            lock (gate) Clear();
+            Console.WriteLine();
+            foreach (var s in run.Stages) Console.WriteLine($"  [{s.State switch { StageState.Done => "x", StageState.Failed => "!", _ => "-" }}] {s.Title}  {s.Detail}");
+            Console.WriteLine(L.T(ok ? "setup.ok" : "setup.partly"));
+            return ok;
+        }
+        finally { Console.CancelKeyPress -= onCancel; }
+    }
 
     // ------------------------------------------------------------ flows
     static async Task BuildFlow(string title, List<McpServerDef> servers, bool quick, EnvInfo env, bool allowPath = false)
