@@ -151,8 +151,14 @@ begin
   if (Step <> ssPostInstall) or not WizardIsTaskSelected('path') then exit;
   if not RegQueryStringValue(HKCU, Env, 'Path', Path) then Path := '';
   if Pos(';' + Lowercase(ExpandConstant('{app}')) + ';', ';' + Lowercase(Path) + ';') > 0 then exit;
-  if (Path <> '') and (Path[Length(Path)] <> ';') then Path := Path + ';';
-  RegWriteExpandStringValue(HKCU, Env, 'Path', Path + ExpandConstant('{app}'));
+  { a closing ; is kept, so that removing the entry gives back the very same value }
+  if (Path <> '') and (Path[Length(Path)] = ';') then
+    Path := Path + ExpandConstant('{app}') + ';'
+  else if Path <> '' then
+    Path := Path + ';' + ExpandConstant('{app}')
+  else
+    Path := ExpandConstant('{app}');
+  RegWriteExpandStringValue(HKCU, Env, 'Path', Path);
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);

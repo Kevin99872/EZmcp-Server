@@ -58,9 +58,13 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: packages, path: dist }
       - run: |
-          New-Item -ItemType Directory shots | Out-Null
-          ./packaging/test/windows.ps1 "dist/EZmcp-Server-$env:VERSION-windows-x64-setup.exe" shots
-        shell: pwsh
+          mkdir shots
+          pwsh packaging/test/windows.ps1 "dist/EZmcp-Server-$VERSION-windows-x64-setup.exe" shots 2>&1 | tee test.log
+        shell: bash
+      - name: Show why it failed
+        if: failure()
+        shell: bash
+        run: printf '::error::%s\n' "$(tail -n 30 test.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'screenshot-${{ matrix.os }}', path: shots, if-no-files-found: ignore }
@@ -82,7 +86,12 @@ jobs:
         with: { name: packages, path: dist }
       - run: |
           mkdir shots
-          bash packaging/test/macos.sh "dist/EZmcp-Server-$VERSION-macos-${{ matrix.arch }}.zip" shots
+          bash packaging/test/macos.sh "dist/EZmcp-Server-$VERSION-macos-${{ matrix.arch }}.zip" shots 2>&1 | tee test.log
+        shell: bash
+      - name: Show why it failed
+        if: failure()
+        shell: bash
+        run: printf '::error::%s\n' "$(tail -n 30 test.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'screenshot-${{ matrix.os }}', path: shots, if-no-files-found: ignore }
@@ -102,11 +111,16 @@ jobs:
       - run: |
           (cd dist && sha256sum -c SHA256SUMS.txt)
           mkdir shots
-          docker run --rm -e CI=true -v "$PWD:/repo" -w /repo "$IMAGE" \
-            bash packaging/test/linux.sh "/repo/dist/EZmcp-Server-$VERSION-linux-x64.deb" /repo/shots
           echo "NAME=${IMAGE/:/-}" >> "$GITHUB_ENV"
+          docker run --rm -e CI=true -v "$PWD:/repo" -w /repo "$IMAGE" \
+            bash packaging/test/linux.sh "/repo/dist/EZmcp-Server-$VERSION-linux-x64.deb" /repo/shots 2>&1 | tee test.log
+        shell: bash
         env:
           IMAGE: ${{ matrix.image }}
+      - name: Show why it failed
+        if: failure()
+        shell: bash
+        run: printf '::error::%s\n' "$(tail -n 30 test.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
       - uses: actions/upload-artifact@v7
         if: always() && env.NAME != ''
         with: { name: 'screenshot-${{ env.NAME }}', path: shots, if-no-files-found: ignore }

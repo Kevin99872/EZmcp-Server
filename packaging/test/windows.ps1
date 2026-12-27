@@ -15,7 +15,7 @@ function Invoke-Quietly($File) {
 $before = Get-UserPath
 Invoke-Quietly $Setup
 Assert-That (Test-Path $shortcut) 'Start menu shortcut'
-Assert-That ((Get-UserPath) -like "*$app") 'ezmcp is on PATH'
+Assert-That ((Get-UserPath).Split(';') -contains $app) 'ezmcp is on PATH'
 
 # hide the .NET that is already on the test machine
 $env:DOTNET_ROOT = 'C:\none'
@@ -42,6 +42,8 @@ Invoke-Quietly "$app\unins000.exe"
 foreach ($i in 1..20) { if (-not (Test-Path $app)) { break }; Start-Sleep 1 }  # the uninstaller finishes from a copy of itself
 Assert-That (-not (Test-Path $app)) 'the program folder is gone'
 Assert-That (-not (Test-Path $shortcut)) 'the shortcut is gone'
+"PATH before: [$before]"
+"PATH now:    [$(Get-UserPath)]"
 Assert-That ((Get-UserPath) -ceq $before) 'PATH is exactly as before'
 Assert-That (Test-Path "$HOME\.ezmcp") 'settings are kept'
 'package test passed'
