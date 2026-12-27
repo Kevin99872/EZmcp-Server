@@ -5,7 +5,7 @@ import PatchBay from './PatchBay.jsx'
 import { Command, Tabs } from './ui.jsx'
 
 const REPO = 'https://github.com/Kevin99872/EZmcp-Server'
-const VERSION = '1.0.0'
+const VERSION = '1.0.1'
 const NAV = ['download', 'features', 'videos', 'guide', 'faq']
 const PACKAGES = [
   { id: 'windows', name: 'Windows', needs: 'Windows 10 / 11 · x64', file: 'windows-x64-setup.exe', size: 45 },

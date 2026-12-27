@@ -35,7 +35,7 @@ const zh = {
     },
   },
   download: {
-    title: '下載 1.0.0 版',
+    title: '下載 1.0.1 版',
     get: '下載',
     unsigned: '安裝包已內含 .NET，但沒有程式碼簽章。請只從這裡或 GitHub Releases 下載，並可核對',
     windows: '出現 SmartScreen 警告時，按「其他資訊」，再按「仍要執行」。',
@@ -200,7 +200,7 @@ const en = {
     },
   },
   download: {
-    title: 'Download version 1.0.0',
+    title: 'Download version 1.0.1',
     get: 'Download',
     unsigned: '.NET is included. The packages are not code-signed, so only download them here or from GitHub Releases, and check them against',
     windows: 'If SmartScreen warns you, choose More info, then Run anyway.',
