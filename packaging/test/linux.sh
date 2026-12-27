@@ -20,6 +20,14 @@ apt-get install -y -qq curl xvfb xdotool imagemagick > /dev/null
 bash "$here/smoke.sh" ezmcp
 
 echo "== desktop app"
+crashed() {
+    cat /tmp/gui.log
+    echo "$1"
+    apt-get install -y -qq gdb > /dev/null 2>&1
+    timeout 90 gdb -batch -ex 'set pagination off' -ex 'handle SIG34 SIG35 SIG36 SIGUSR1 SIGUSR2 SIGSEGV nostop noprint pass' \
+        -ex run -ex 'bt 25' /usr/lib/ezmcp-server/EZmcp-Server 2>&1 | grep -E '^#|signal' | cut -c1-150 || true
+    exit 1
+}
 Xvfb :9 -screen 0 1280x900x24 > /dev/null 2>&1 &
 export DISPLAY=:9
 sleep 2
@@ -27,13 +35,13 @@ ezmcp-server > /tmp/gui.log 2>&1 &
 app=$!
 found=
 for _ in $(seq 40); do
-    kill -0 $app 2>/dev/null || { cat /tmp/gui.log; echo "the app quit"; exit 1; }
+    kill -0 $app 2>/dev/null || crashed "the app quit"
     if xdotool search --onlyvisible --name EZmcp-Server > /dev/null 2>&1; then found=1; break; fi
     sleep 1
 done
 [ -n "$found" ] || { cat /tmp/gui.log; echo "no window appeared"; exit 1; }
 sleep 5
-kill -0 $app 2>/dev/null || { cat /tmp/gui.log; echo "the app quit after opening"; exit 1; }
+kill -0 $app 2>/dev/null || crashed "the app quit after opening"
 import -window root "$2/linux-$ID-$VERSION_ID.png"
 kill $app
 
