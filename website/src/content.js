@@ -65,7 +65,7 @@ const zh = {
   },
   frameworks: {
     title: '支援的模型框架',
-    note: '下列為框架本身的執行平台。本工具目前只在 Windows 上測試過；啟動指令尚未在各框架上實際執行驗證。',
+    note: '下列為框架本身的執行平台。本工具在 Windows、macOS、Linux 上都有自動測試，但搭配模型的實際使用只在 Windows 上測過；啟動指令尚未在各框架上實際執行驗證。',
     items: [
       { name: 'ollama', platform: 'Windows / macOS / Linux' },
       { name: 'llama.cpp', platform: 'Windows / macOS / Linux' },
@@ -134,7 +134,7 @@ const zh = {
   limits: {
     title: '目前的限制',
     items: [
-      '目前只在 Windows 上測試過；macOS 與 Linux 安裝包還沒有實際安裝執行過。',
+      '每次改版都會在 Windows、macOS 15 / 26、Ubuntu 22.04 至 26.04、Debian 12 / 13 上自動測試安裝、啟動與主要指令。搭配模型與顯卡的實際使用只在 Windows 上測過。',
       '安裝腳本只通過語法與模擬執行測試，下載指令只做過預覽，皆尚未實際安裝驗證。',
       '代理工具設定已在 Windows 上用 ollama 實際啟動驗證；其他模型框架與 macOS、Linux 尚未測試。',
       '部署閘道只在本機測過，區域網路與外網（Tailscale Funnel）連線尚未實測。',
@@ -159,7 +159,7 @@ const zh = {
   },
   contribute: {
     title: '參與貢獻',
-    body: '歡迎回報問題與送出修改，特別是 macOS、Linux、AMD 顯卡與實際安裝的測試結果。專案目前沒有自動化測試，請在說明中寫下你實際驗證過的內容。',
+    body: '歡迎回報問題與送出修改，特別是 macOS、Linux、AMD 顯卡與實際安裝的測試結果。自動測試只涵蓋安裝、啟動與主要指令，請在說明中寫下你實際驗證過的內容。',
     commands: 'git clone https://github.com/<your-account>/EZmcp-Server.git\ncd EZmcp-Server\ngit switch -c my-change\ndotnet build\ngit push -u origin my-change',
   },
   footer: {
@@ -230,7 +230,7 @@ const en = {
   },
   frameworks: {
     title: 'Supported model frameworks',
-    note: 'Platforms listed are those of each framework. This tool has only been tested on Windows, and the generated launch commands have not been run against the frameworks yet.',
+    note: 'Platforms listed are those of each framework. This tool is automatically tested on Windows, macOS and Linux, but real use with a model has only been tested on Windows, and the generated launch commands have not been run against the frameworks yet.',
     items: [
       { name: 'ollama', platform: 'Windows / macOS / Linux' },
       { name: 'llama.cpp', platform: 'Windows / macOS / Linux' },
@@ -299,7 +299,7 @@ const en = {
   limits: {
     title: 'Current limitations',
     items: [
-      'Only tested on Windows; the macOS and Linux packages have never been installed or run.',
+      'Every change is automatically tested on Windows, macOS 15 and 26, Ubuntu 22.04 to 26.04 and Debian 12 and 13: installing, opening the app and running the main commands. Real use with a model and a GPU has only been tested on Windows.',
       'Install scripts have only passed syntax and simulated runs, and download commands have only been previewed. No real install has been verified.',
       'Agent tool setup was verified on Windows by launching the actual tools against ollama. Other frameworks, macOS and Linux are untested.',
       'The deploy gateway has only been tested locally. LAN and public (Tailscale Funnel) connections are untested.',
@@ -324,7 +324,7 @@ const en = {
   },
   contribute: {
     title: 'Contribute',
-    body: 'Issues and pull requests are welcome, especially test results from macOS, Linux, AMD cards and real installs. There are no automated tests yet, so say what you actually verified.',
+    body: 'Issues and pull requests are welcome, especially test results from macOS, Linux, AMD cards and real installs. The automated tests only cover installing, opening and the main commands, so say what you actually verified.',
     commands: 'git clone https://github.com/<your-account>/EZmcp-Server.git\ncd EZmcp-Server\ngit switch -c my-change\ndotnet build\ngit push -u origin my-change',
   },
   footer: {

@@ -27,13 +27,13 @@ I built EZmcp-Server to put those in one place. It has a desktop app (Avalonia) 
 
 **What isn't proven yet**
 
-- I've only tested on Windows, with NVIDIA and Intel integrated graphics. macOS, Linux and AMD are untested.
+- The Windows, macOS and Linux packages pass automated install and launch tests, but I've only used it with a real model on Windows, with NVIDIA and Intel integrated graphics. AMD is untested.
 - The install scripts passed syntax checks and simulated runs, not real installs.
 - Launch flags come from each project's docs or source as of December 2026. I haven't run the generated commands against the frameworks.
 - I launched all 10 agent tools against ollama on Windows and they answered. Other frameworks are untested, and Hermes was only tested with a simulated 64K context.
 - LAN and public access for the gateway are untested, and LAN traffic is plain HTTP.
-- There are packages for Windows, macOS and Linux, but I have never run the macOS and Linux ones. None are code-signed, so Windows and macOS will warn you.
-- No automated tests yet.
+- None of the packages are code-signed, so Windows and macOS will warn you.
+- The automated tests cover installing, opening and the main commands, not frameworks or GPUs.
 
 **Try it**
 
@@ -75,9 +75,9 @@ It is a desktop app (Avalonia) and a terminal UI (Spectre.Console) over a shared
 
 - install missing components from a script you read and confirm first
 
-This is a first release and parts of it are unproven. I have only tested on Windows. The install scripts have been through syntax checks and simulated runs, not real installs. The launch flags come from each framework's docs or source, and I have not run the generated commands against them. There is also a key-checking gateway for sharing a model with other people, but I have only tested it locally, not over a LAN or the internet.
+This is a first release and parts of it are unproven. The packages pass automated install and launch tests on Windows, macOS and Linux, but I have only used it with a real model on Windows. The install scripts have been through syntax checks and simulated runs, not real installs. The launch flags come from each framework's docs or source, and I have not run the generated commands against them. There is also a key-checking gateway for sharing a model with other people, but I have only tested it locally, not over a LAN or the internet.
 
-Packages for Windows, macOS and Linux are on the releases page. They are not code-signed, and I have not run the macOS and Linux ones:
+Packages for Windows, macOS and Linux are on the releases page. They are not code-signed:
 
   https://github.com/Kevin99872/EZmcp-Server/releases/latest
 
@@ -95,7 +95,7 @@ If you try it, I'd like to know how it goes, especially on macOS, Linux or AMD G
 ```text
 Local LLM setup: hand-edited MCP JSON, guessing what fits your GPU, new flags per framework.
 
-EZmcp-Server is an open-source desktop/terminal tool for this. v1.0.0: Windows, macOS, Linux; tested on Windows only.
+EZmcp-Server is an open-source desktop/terminal tool for this. v1.0.0 runs on Windows, macOS and Linux.
 
 Try it and report macOS/Linux/AMD results:
 https://github.com/Kevin99872/EZmcp-Server
@@ -117,7 +117,7 @@ What it does:
 • Generates a launch command for the framework you choose
 • Connects ten agent tools, including OpenCode, Codex and Cline, to your local model in one step
 
-This is a first public release, and some of it still needs proving. There are packages for Windows, macOS and Linux, but only the Windows one has been tested. The install scripts have not been verified by a real install, the generated launch commands have not been run against each framework, and sharing a model over a local network or the internet is untested.
+This is a first public release, and some of it still needs proving. The Windows, macOS and Linux packages pass automated install and launch tests, but it has only been used with a real model on Windows. The install scripts have not been verified by a real install, the generated launch commands have not been run against each framework, and sharing a model over a local network or the internet is untested.
 
 That is where help would matter most. If you have a macOS or Linux machine, or an AMD GPU, please try it and report what works and what doesn't in a GitHub issue.
 
@@ -160,7 +160,7 @@ Download (Windows, macOS, Linux)
 https://github.com/Kevin99872/EZmcp-Server/releases/latest
 
 Current limitations
-• Only tested on Windows; the macOS and Linux packages have not been run
+• Packages pass automated install and launch tests on Windows, macOS and Linux; use with a real model is only tested on Windows
 • The packages are not code-signed, so expect a warning on first launch
 • Install scripts have not been verified by a real install, and launch commands have not been run against each framework
 • LAN and public access for the deploy feature are untested

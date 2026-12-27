@@ -23,7 +23,7 @@
 
 先把目前的狀況講清楚：
 
-・有 Windows、macOS、Linux 安裝包，但只有 Windows 版實際測試過
+・Windows、macOS、Linux 安裝包都通過自動安裝與啟動測試，但搭配模型的實際使用只在 Windows 上測過
 ・安裝包沒有程式碼簽章，Windows 和 macOS 會跳出警告，處理方式寫在下載頁
 ・安裝腳本只做過語法檢查與模擬執行，還沒有實際安裝驗證；產生的啟動指令也還沒在各框架上實際跑過
 ・可以產生給其他人連線用的部署整合包，但區域網路與外網連線都還沒實測
@@ -52,7 +52,7 @@ https://kevin99872.github.io/EZmcp-Server/
 ・依框架產生啟動指令，複製就能貼上
 ・一鍵把 OpenCode、Codex 等 10 種代理工具接到本機模型
 
-第一個公開版本 v1.0.0。有 Windows、macOS、Linux 安裝包，但目前只在 Windows 測試過；安裝框架的腳本和啟動指令都還沒有實機驗證。
+第一個公開版本 v1.0.0。Windows、macOS、Linux 安裝包都通過自動測試，但搭配模型只在 Windows 實際用過；安裝框架的腳本和啟動指令都還沒有實機驗證。
 
 有 macOS、Linux 或 AMD 顯卡的朋友，歡迎試用後到 GitHub 回報結果，失敗的也很有幫助。
 
@@ -66,7 +66,7 @@ https://github.com/Kevin99872/EZmcp-Server
 
 開源工具 EZmcp-Server v1.0.0 公開了，有桌面版與終端機介面。
 
-有三平台安裝包，目前只在 Windows 測過。歡迎試用，回報 macOS、Linux、AMD 的結果。
+有三平台安裝包，搭配模型只在 Windows 用過。歡迎試用，回報 macOS、Linux、AMD 的結果。
 https://github.com/Kevin99872/EZmcp-Server
 ```
 
@@ -122,7 +122,8 @@ ezmcp quick --dry-run
 
 【目前的限制】
 
-- 只在 Windows 上測試過，macOS、Linux 安裝包未實機測試
+- 三平台安裝包都通過自動安裝與啟動測試，
+  但搭配模型的實際使用只在 Windows 上測過
 - 顯卡偵測只測過 NVIDIA 與 Intel 內顯，AMD 未測
 - 安裝腳本只做過語法檢查與模擬執行，未實際安裝驗證
 - 啟動指令依官方文件或原始碼產生，未在各框架上實際執行
@@ -178,7 +179,7 @@ https://kevin99872.github.io/EZmcp-Server/
 https://github.com/Kevin99872/EZmcp-Server/releases/latest
 
 目前的限制
-・只在 Windows 上測試過，macOS 與 Linux 安裝包還沒有實機測試
+・三平台安裝包都通過自動安裝與啟動測試，但搭配模型的實際使用只在 Windows 上測過
 ・安裝包沒有程式碼簽章，第一次開啟會有警告
 ・安裝腳本尚未實際安裝驗證，啟動指令尚未在各框架上實際執行
 ・部署功能的區域網路與外網連線尚未實測

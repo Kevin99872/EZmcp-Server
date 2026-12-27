@@ -154,7 +154,7 @@ sh setup-agents.sh
 
 ## 限制 Limitations
 
-- 目前只在 Windows 上測試過。macOS 與 Linux 安裝包只檢查過檔案結構與相依套件，還沒有實際安裝執行過。
+- 每次改版都會在 Windows、macOS 15 / 26、Ubuntu 22.04 至 26.04、Debian 12 / 13 上自動測試安裝、啟動與主要指令。搭配模型與顯卡的實際使用只在 Windows 上測過。
 - mtplx / oMLX / mlx-lm 僅支援 Apple Silicon；mtplx 等 Apple 專用框架的啟動尚未實測。安裝腳本（Windows 版）只通過語法與模擬執行測試、下載指令只做過預覽，皆尚未實際安裝驗證；macOS / Linux 版未測試。代理工具設定已在 Windows 上用 ollama 與 `qwen2.5:7b` 實際啟動驗證（2026-12-25：OpenCode 2.6.7、Codex 0.180.0、Qwen Code 0.31.1、Mistral Vibe 3.2.9、Goose 1.64.0、Cline 3.0.77、Kilo 7.11.3、Pi 1.11.0、Aider 0.86.2、Hermes 商店版）：模型都有回應，支援 MCP 的工具都接上伺服器。除 Hermes 外也測過經部署閘道連線。Hermes 測試時以模擬方式回報 64K 上下文，尚未搭配真正支援 64K 的模型；其他模型框架與各工具的互動畫面未測。部署閘道只在本機測過，區域網路與外網（Tailscale Funnel）連線尚未實測。
 - 參數名稱取自各框架 2026-12 的官方文件或原始碼，產生的指令尚未在各框架上實際執行驗證。
 - 顯卡偵測已在 NVIDIA + Intel 內顯上測過；AMD 與 Linux、macOS 路徑未測試。

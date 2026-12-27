@@ -49,7 +49,7 @@ ezmcp quick --dry-run
 
 ### 已知限制
 
-- 目前只在 Windows 上測試過。macOS 與 Linux 安裝包只檢查過檔案結構與相依套件，還沒有實際安裝執行過。
+- 每次改版都會在 Windows、macOS 15 / 26、Ubuntu 22.04 至 26.04、Debian 12 / 13 上自動測試安裝、啟動與主要指令。搭配模型與顯卡的實際使用只在 Windows 上測過。
 - 安裝腳本只通過語法與模擬執行測試，下載指令只做過預覽，皆尚未實際安裝驗證。
 - 啟動指令的參數取自各框架 2026-12 的官方文件或原始碼，尚未在各框架上實際執行驗證。
 - 代理工具設定已在 Windows 上用 ollama 實際啟動 10 個工具驗證；其他模型框架與 macOS、Linux 尚未測試。Hermes 只用模擬的 64K 上下文測過。
@@ -58,7 +58,7 @@ ezmcp quick --dry-run
 - mlx-lm、mtplx、oMLX 僅支援 Apple Silicon。
 - 目錄中的 `ollama-mcp` 與 `comfyui-mcp` 套件名稱尚未驗證（介面標示 `[!]`），快速建置不會選取。
 - 模型大小為估計值。
-- 專案目前沒有自動化測試。
+- 自動測試只涵蓋安裝、啟動與主要指令，不包含模型框架與顯卡。
 
 ### 協助測試
 
@@ -121,7 +121,7 @@ Depending on the install method, MCP servers also need Node.js, uv, Python or Do
 
 ### Known limitations
 
-- Only tested on Windows. The macOS and Linux packages have been checked for structure and dependencies but never installed or run.
+- Every change is automatically tested on Windows, macOS 15 and 26, Ubuntu 22.04 to 26.04 and Debian 12 and 13: installing, opening the app and running the main commands. Real use with a model and a GPU has only been tested on Windows.
 - Install scripts have only passed syntax checks and simulated runs, and download commands have only been previewed. No real install has been verified.
 - Launch command options come from each framework's docs or source as of 2026-12. The generated commands have not been run against the frameworks.
 - Agent tool setup was verified on Windows by launching all 10 tools against ollama. Other frameworks, macOS and Linux are untested. Hermes was only tested with a simulated 64K context.
@@ -130,7 +130,7 @@ Depending on the install method, MCP servers also need Node.js, uv, Python or Do
 - mlx-lm, mtplx and oMLX require Apple Silicon.
 - The `ollama-mcp` and `comfyui-mcp` package names in the catalog are unverified (marked `[!]`); Quick Build does not select them.
 - Model sizes are estimates.
-- There are no automated tests yet.
+- The automated tests cover installing, opening and the main commands, not model frameworks or GPUs.
 
 ### Help test it
 

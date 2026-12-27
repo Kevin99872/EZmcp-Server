@@ -26,7 +26,7 @@
 - `EZmcp-Server-1.0.0-macos-x64.zip`（Intel）
 - `SHA256SUMS.txt`
 
-本機的 `dist/` 是用 `python packaging/build.py 1.0.0` 做的，只有 Windows 版實際安裝測試過。安裝包都沒有程式碼簽章。
+本機的 `dist/` 是用 `python packaging/build.py 1.0.0` 做的，發布請用上面測試過的那一份。安裝包都沒有程式碼簽章。
 
 自動測試會在 Windows Server 2022 / 2025、macOS 15 / 26、Ubuntu 22.04 / 24.04 / 26.04、Debian 12 / 13 上安裝、啟動桌面版並執行 `ezmcp`，Windows 與 Linux 也會測解除安裝。每次執行都會附上桌面版截圖。
 
@@ -44,7 +44,6 @@
 
 - [ ] `main` 已包含代理工具功能
 - [ ] `main` 上的 Packages 測試全部通過，截圖正常
-- [ ] 測試通過後，已更新 README、Release 內文、網站與貼文中「macOS、Linux 未實機測試」的說明
 - [ ] 附上的安裝包來自 `main` 的那次測試
 - [ ] Release 頁面的連結都能開啟
 - [ ] 沒有附上 `client.zip`、金鑰或個人設定檔
