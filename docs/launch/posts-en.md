@@ -1,4 +1,4 @@
-# EZmcp-Server v1.0.0 launch posts (English)
+# EZmcp-Server v1.0.1 launch posts (English)
 
 ## Reddit r/LocalLLaMA
 
@@ -13,7 +13,7 @@ Body
 ```text
 Setting up a local LLM involves a lot of small chores: hand-editing JSON to add an MCP server, guessing whether a quant will fit in VRAM, and looking up launch flags again because every framework names them differently.
 
-I built EZmcp-Server to put those in one place. It has a desktop app (Avalonia) and a terminal UI on the same core, written in C#, Apache-2.0. This is the first public version, so I would rather be clear about what is and isn't proven.
+I built EZmcp-Server to put those in one place. It has a desktop app (Avalonia) and a terminal UI on the same core, written in C#, Apache-2.0. It is still new (v1.0.1), so I would rather be clear about what is and isn't proven.
 
 **What it does**
 
@@ -75,7 +75,7 @@ It is a desktop app (Avalonia) and a terminal UI (Spectre.Console) over a shared
 
 - install missing components from a script you read and confirm first
 
-This is a first release and parts of it are unproven. The packages pass automated install and launch tests on Windows, macOS and Linux, but I have only used it with a real model on Windows. The install scripts have been through syntax checks and simulated runs, not real installs. The launch flags come from each framework's docs or source, and I have not run the generated commands against them. There is also a key-checking gateway for sharing a model with other people, but I have only tested it locally, not over a LAN or the internet.
+It is an early release (v1.0.1) and parts of it are unproven. The packages pass automated install and launch tests on Windows, macOS and Linux, but I have only used it with a real model on Windows. The install scripts have been through syntax checks and simulated runs, not real installs. The launch flags come from each framework's docs or source, and I have not run the generated commands against them. There is also a key-checking gateway for sharing a model with other people, but I have only tested it locally, not over a LAN or the internet.
 
 Packages for Windows, macOS and Linux are on the releases page. They are not code-signed:
 
@@ -95,7 +95,7 @@ If you try it, I'd like to know how it goes, especially on macOS, Linux or AMD G
 ```text
 Local LLM setup: hand-edited MCP JSON, guessing what fits your GPU, new flags per framework.
 
-EZmcp-Server is an open-source desktop/terminal tool for this. v1.0.0 runs on Windows, macOS and Linux.
+EZmcp-Server is an open-source desktop/terminal tool for this. v1.0.1 runs on Windows, macOS and Linux.
 
 Try it and report macOS/Linux/AMD results:
 https://github.com/Kevin99872/EZmcp-Server
@@ -106,7 +106,7 @@ https://github.com/Kevin99872/EZmcp-Server
 ```text
 Running an LLM on your own machine often gets stuck on setup: hand-editing JSON to connect MCP servers, working out which model fits your GPU, and learning different launch flags for each framework.
 
-I have released EZmcp-Server v1.0.0, an open-source tool that brings those steps together. It has a desktop app and a terminal interface, in English and Traditional Chinese.
+I have released EZmcp-Server v1.0.1, an open-source tool that brings those steps together. It has a desktop app and a terminal interface, in English and Traditional Chinese.
 
 What it does:
 
@@ -117,7 +117,7 @@ What it does:
 • Generates a launch command for the framework you choose
 • Connects ten agent tools, including OpenCode, Codex and Cline, to your local model in one step
 
-This is a first public release, and some of it still needs proving. The Windows, macOS and Linux packages pass automated install and launch tests, but it has only been used with a real model on Windows. The install scripts have not been verified by a real install, the generated launch commands have not been run against each framework, and sharing a model over a local network or the internet is untested.
+This is an early release, and some of it still needs proving. The Windows, macOS and Linux packages pass automated install and launch tests, but it has only been used with a real model on Windows. The install scripts have not been verified by a real install, the generated launch commands have not been run against each framework, and sharing a model over a local network or the internet is untested.
 
 That is where help would matter most. If you have a macOS or Linux machine, or an AMD GPU, please try it and report what works and what doesn't in a GitHub issue.
 
@@ -131,13 +131,13 @@ Guide and screenshots: https://kevin99872.github.io/EZmcp-Server/
 Title
 
 ```text
-Set up local LLMs and MCP without hand-editing JSON | EZmcp-Server v1.0.0 demo
+Set up local LLMs and MCP without hand-editing JSON | EZmcp-Server demo
 ```
 
 Description
 
 ```text
-Hand-editing MCP config, guessing which model fits your GPU, looking up launch flags for every framework: EZmcp-Server is an open-source tool that puts those steps in one place. It has a desktop app and a terminal interface, in English and Traditional Chinese. This video demonstrates the first public release, v1.0.0.
+Hand-editing MCP config, guessing which model fits your GPU, looking up launch flags for every framework: EZmcp-Server is an open-source tool that puts those steps in one place. It has a desktop app and a terminal interface, in English and Traditional Chinese. This video was recorded with v1.0.0.
 
 Chapters
 0:00 Why this exists

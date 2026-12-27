@@ -61,10 +61,10 @@ An easy installer for existing MCP servers, focused on local LLM tooling. Ships 
 
 | 系統 | 檔案 | 安裝方式 |
 |---|---|---|
-| Windows 10 / 11（x64） | `EZmcp-Server-1.0.0-windows-x64-setup.exe` | 執行安裝程式，不需要系統管理員權限 |
-| macOS 14 以上（Apple 晶片） | `EZmcp-Server-1.0.0-macos-arm64.zip` | 解壓縮後把 App 拖到「應用程式」 |
-| macOS 14 以上（Intel） | `EZmcp-Server-1.0.0-macos-x64.zip` | 同上 |
-| Ubuntu 22.04、Debian 12 以上（x64） | `EZmcp-Server-1.0.0-linux-x64.deb` | `sudo apt install ./EZmcp-Server-1.0.0-linux-x64.deb` |
+| Windows 10 / 11（x64） | `EZmcp-Server-1.0.1-windows-x64-setup.exe` | 執行安裝程式，不需要系統管理員權限 |
+| macOS 14 以上（Apple 晶片） | `EZmcp-Server-1.0.1-macos-arm64.zip` | 解壓縮後把 App 拖到「應用程式」 |
+| macOS 14 以上（Intel） | `EZmcp-Server-1.0.1-macos-x64.zip` | 同上 |
+| Ubuntu 22.04、Debian 12 以上（x64） | `EZmcp-Server-1.0.1-linux-x64.deb` | `sudo apt install ./EZmcp-Server-1.0.1-linux-x64.deb` |
 
 安裝包已內含 .NET，不必另外安裝。它們沒有經過程式碼簽章，請只從這個專案的 Releases 頁面下載，並可用 `SHA256SUMS.txt` 核對：
 
@@ -149,7 +149,7 @@ sh setup-agents.sh
 | `src/EZmcpServer.Cli` | 指令與 TUI（Spectre.Console） |
 | `src/EZmcpServer.App` | Avalonia 桌面版 |
 | `setup-agents.ps1`、`setup-agents.sh` | 一鍵設定代理工具 |
-| `packaging` | 製作安裝包（`python packaging/build.py 1.0.0`，輸出到 `dist/`；Windows 版需 Inno Setup 6）。`packaging/test` 由 GitHub Actions 在 Windows、macOS、Linux 上執行 |
+| `packaging` | 製作安裝包（`python packaging/build.py 1.0.1`，輸出到 `dist/`；Windows 版需 Inno Setup 6）。`packaging/test` 由 GitHub Actions 在 Windows、macOS、Linux 上執行 |
 | `assets` | Icon 與產生腳本（`python assets/make_icon.py`，需 Pillow） |
 
 ## 限制 Limitations

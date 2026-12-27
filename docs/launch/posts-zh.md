@@ -1,4 +1,4 @@
-# EZmcp-Server v1.0.0 宣傳文案（繁體中文）
+# EZmcp-Server v1.0.1 宣傳文案（繁體中文）
 
 ## Facebook / 社團
 
@@ -9,7 +9,7 @@
 ・看到一堆模型版本，不確定哪個放得進自己的顯示記憶體
 ・ollama、llama.cpp、vLLM 的啟動參數都不一樣，換一個框架就要重查一次
 
-我做了一個開源工具 EZmcp-Server，把這些步驟放在一起。有桌面版，也有終端機介面，支援繁體中文與英文。這次公開的是第一個版本 v1.0.0。
+我做了一個開源工具 EZmcp-Server，把這些步驟放在一起。有桌面版，也有終端機介面，支援繁體中文與英文。目前版本是 v1.0.1。
 
 它可以做這些事：
 
@@ -52,7 +52,7 @@ https://kevin99872.github.io/EZmcp-Server/
 ・依框架產生啟動指令，複製就能貼上
 ・一鍵把 OpenCode、Codex 等 10 種代理工具接到本機模型
 
-第一個公開版本 v1.0.0。Windows、macOS、Linux 安裝包都通過自動測試，但搭配模型只在 Windows 實際用過；安裝框架的腳本和啟動指令都還沒有實機驗證。
+目前版本 v1.0.1。Windows、macOS、Linux 安裝包都通過自動測試，但搭配模型只在 Windows 實際用過；安裝框架的腳本和啟動指令都還沒有實機驗證。
 
 有 macOS、Linux 或 AMD 顯卡的朋友，歡迎試用後到 GitHub 回報結果，失敗的也很有幫助。
 
@@ -64,7 +64,7 @@ https://github.com/Kevin99872/EZmcp-Server
 ```text
 架本地 LLM，不想再手改 MCP 的 JSON、猜模型放不放得進顯卡、重查每個框架的啟動參數？
 
-開源工具 EZmcp-Server v1.0.0 公開了，有桌面版與終端機介面。
+開源工具 EZmcp-Server v1.0.1 公開了，有桌面版與終端機介面。
 
 有三平台安裝包，搭配模型只在 Windows 用過。歡迎試用，回報 macOS、Linux、AMD 的結果。
 https://github.com/Kevin99872/EZmcp-Server
@@ -83,7 +83,7 @@ https://github.com/Kevin99872/EZmcp-Server
 
 所以我寫了 EZmcp-Server，把這些步驟放在同一個工具裡。
 有桌面版和終端機介面，支援繁體中文與英文，
-以 Apache-2.0 授權開源，這次是第一個公開版本 v1.0.0。
+以 Apache-2.0 授權開源，目前版本是 v1.0.1。
 
 
 【功能】
@@ -150,13 +150,13 @@ https://kevin99872.github.io/EZmcp-Server/
 標題
 
 ```text
-架本地 LLM 不必手改 JSON：EZmcp-Server v1.0.0 操作示範
+架本地 LLM 不必手改 JSON：EZmcp-Server 操作示範
 ```
 
 說明
 
 ```text
-手改 MCP 的 JSON 設定檔、猜模型放不放得進顯卡、每換一個框架就重查啟動參數。EZmcp-Server 是把這些步驟放在一起的開源工具，有桌面版與終端機介面，支援繁體中文與英文。這支影片示範第一個公開版本 v1.0.0。
+手改 MCP 的 JSON 設定檔、猜模型放不放得進顯卡、每換一個框架就重查啟動參數。EZmcp-Server 是把這些步驟放在一起的開源工具，有桌面版與終端機介面，支援繁體中文與英文。這支影片以 v1.0.0 示範。
 
 章節
 0:00 為什麼做這個工具

@@ -1,4 +1,4 @@
-"""Builds the installers into dist/: python packaging/build.py 1.0.0 [win-x64 linux-x64 osx-arm64 osx-x64]
+"""Builds the installers into dist/: python packaging/build.py 1.0.1 [win-x64 linux-x64 osx-arm64 osx-x64]
 
 Needs the .NET 10 SDK. The Windows installer also needs Inno Setup 6 and can only be built on Windows;
 the others build on any system. Nothing is signed with a developer certificate.

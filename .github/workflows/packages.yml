@@ -1,5 +1,6 @@
 # Builds the installers once, then installs and uses those same files on real Windows, macOS and Linux systems.
-# The tested files can be downloaded from the run (artifact "packages") and attached to a release; nothing is published here.
+# The tested files can be downloaded from the run (artifact "packages"). For a version tag they are also attached to a draft
+# release once every test has passed; publishing the draft is done by hand.
 name: Packages
 
 on:
@@ -7,12 +8,13 @@ on:
     paths: ['src/**', 'packaging/**', 'assets/**', '.github/workflows/packages.yml']
   push:
     branches: [main, 'feature/**']
+    tags: ['v*']
     paths: ['src/**', 'packaging/**', 'assets/**', '.github/workflows/packages.yml']
   workflow_dispatch:
     inputs:
       version:
         description: Version number
-        default: 1.0.0
+        default: 1.0.1
 
 permissions:
   contents: read
@@ -22,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: ${{ inputs.version || '1.0.0' }}
+  VERSION: ${{ inputs.version || '1.0.1' }}
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
 
 jobs:
@@ -124,3 +126,21 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && env.NAME != ''
         with: { name: 'screenshot-${{ env.NAME }}', path: shots, if-no-files-found: ignore }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: dist }
+      - run: |
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          tail -n +3 docs/launch/release-notes.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "EZmcp-Server $GITHUB_REF_NAME" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
