@@ -1,10 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import content from './content.js'
-import scenes from '../tools/scenes.js'
-import { Glow, Reveal, Terminal, useScroll } from './motion.jsx'
+import ModelFit from './ModelFit.jsx'
+import PatchBay from './PatchBay.jsx'
+import { Command, Tabs } from './ui.jsx'
 
 const REPO = 'https://github.com/Kevin99872/EZmcp-Server'
-const NAV = ['features', 'videos', 'guide', 'screenshots', 'faq', 'contribute']
+const VERSION = '1.0.0'
+const NAV = ['download', 'features', 'videos', 'guide', 'faq']
+const PACKAGES = [
+  { id: 'windows', name: 'Windows', needs: 'Windows 10 / 11 · x64', file: 'windows-x64-setup.exe', size: 45 },
+  { id: 'mac', name: 'macOS', needs: 'macOS 14+ · Apple Silicon', file: 'macos-arm64.zip', size: 58 },
+  { id: 'intel', name: 'macOS Intel', needs: 'macOS 14+ · x64', file: 'macos-x64.zip', size: 61 },
+  { id: 'linux', name: 'Linux', needs: 'Ubuntu 22.04+ · Debian 12+ · x64', file: 'linux-x64.deb', size: 42 },
+]
+const link = (p) => `${REPO}/releases/download/v${VERSION}/EZmcp-Server-${VERSION}-${p.file}`
+const system = /Android|iPhone|iPad/.test(navigator.userAgent) ? null
+  : /Windows/.test(navigator.userAgent) ? 'windows' : /Linux/.test(navigator.userAgent) ? 'linux' : null
 
 function stored(key, fallback) {
   try { return localStorage.getItem(key) || fallback } catch { return fallback }
@@ -13,115 +24,70 @@ function store(key, value) {
   try { localStorage.setItem(key, value) } catch { /* private mode */ }
 }
 
-function Command({ text, lang }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => navigator.clipboard?.writeText(text).then(() => {
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  })
+function Features({ t, lang }) {
+  const [id, setId] = useState(t.items[0].id)
+  const dialog = useRef(null)
+  const current = t.items.find((x) => x.id === id)
+  const src = `./shots/${lang === 'en' ? 'en/' : ''}${id}.png`
   return (
-    <div className="command">
-      <code>{text}</code>
-      <button type="button" onClick={copy}>{lang === 'zh' ? (copied ? '已複製' : '複製') : (copied ? 'Copied' : 'Copy')}</button>
-    </div>
-  )
-}
-
-function Section({ id, title, intro, children }) {
-  return (
-    <section id={id}>
-      <Reveal className="heading">
-        <span className="eyebrow">/ {id}</span>
-        <h2>{title}</h2>
-        {intro && <p className="intro">{intro}</p>}
-      </Reveal>
-      {children}
+    <section id="features" className="band white">
+      <h2>{t.title}</h2>
+      <div className="features">
+        <div className="list">
+          {t.items.map((x) => (
+            <div key={x.id} className={x.id === id ? 'item on' : 'item'}>
+              <h3><button type="button" aria-expanded={x.id === id} onClick={() => setId(x.id)}>{x.title}</button></h3>
+              {x.id === id && <p>{x.body}</p>}
+            </div>
+          ))}
+        </div>
+        <button type="button" className="shot" aria-label={`${t.enlarge}: ${current.title}`} onClick={() => dialog.current.showModal()}>
+          <img src={src} alt={current.title} width="1443" height="1022" />
+        </button>
+      </div>
+      <dialog ref={dialog} onClick={() => dialog.current.close()}>
+        <img src={src} alt={current.title} />
+        <button type="button">{t.close}</button>
+      </dialog>
     </section>
   )
 }
 
-function Videos({ data, lang }) {
-  const [id, setId] = useState(data.items[0].id)
-  const current = data.items.find((v) => v.id === id)
+function Videos({ t, lang }) {
+  const [id, setId] = useState(t.items[0].id)
   return (
-    <Section id="videos" title={data.title} intro={data.intro}>
-      <Reveal className="player">
-        <div className="chips" role="tablist">
-          {data.items.map((v, i) => (
-            <button key={v.id} type="button" role="tab" aria-selected={v.id === id} onClick={() => setId(v.id)}>
-              <b>0{i + 1}</b>{v.title}
-            </button>
-          ))}
-        </div>
+    <section id="videos" className="band dark">
+      <h2>{t.title}</h2>
+      <Tabs items={t.items} value={id} onChange={setId} label={t.title} />
+      <div className="player">
         <video key={`${id}-${lang}`} controls muted playsInline preload="metadata" poster={`./videos/${id}-${lang}.jpg`}>
           <source src={`./videos/${id}-${lang}.webm`} type="video/webm" />
         </video>
-        <p>{current.description}</p>
-      </Reveal>
-    </Section>
+        <p>{t.items.find((x) => x.id === id).description}</p>
+      </div>
+    </section>
   )
 }
 
-function Guide({ guide, lang }) {
-  const [tab, setTab] = useState(guide.tabs[0].id)
-  const current = guide.tabs.find((x) => x.id === tab)
+function Guide({ t, lang }) {
+  const [id, setId] = useState(t.tabs[0].id)
   return (
-    <Section id="guide" title={guide.title}>
-      <div className="chips" role="tablist">
-        {guide.tabs.map((x) => (
-          <button key={x.id} type="button" role="tab" aria-selected={x.id === tab} onClick={() => setTab(x.id)}>
-            {x.label}
-          </button>
-        ))}
-      </div>
+    <section id="guide" className="band white">
+      <h2>{t.title}</h2>
+      <Tabs items={t.tabs} value={id} onChange={setId} label={t.title} />
       <ol className="steps">
-        {current.steps.map((s) => (
-          <li key={s.title}>
-            <h3>{s.title}</h3>
-            <p>{s.body}</p>
-            {s.command && <Command text={s.command} lang={lang} />}
-          </li>
+        {t.tabs.find((x) => x.id === id).steps.map((s) => (
+          <li key={s.title}><h3>{s.title}</h3><p>{s.body}</p>{s.command && <Command text={s.command} lang={lang} />}</li>
         ))}
       </ol>
-    </Section>
-  )
-}
-
-function Shots({ data, lang }) {
-  const [open, setOpen] = useState(null)
-  const src = (file) => `./shots/${lang === 'en' ? 'en/' : ''}${file}`
-  useEffect(() => {
-    const close = (e) => e.key === 'Escape' && setOpen(null)
-    addEventListener('keydown', close)
-    return () => removeEventListener('keydown', close)
-  }, [])
-  return (
-    <Section id="screenshots" title={data.title}>
-      <div className="grid shots">
-        {data.items.map((s) => (
-          <Reveal as="figure" key={s.file}>
-            <button type="button" onClick={() => setOpen(s)}>
-              <img src={src(s.file)} alt={s.caption} loading="lazy" width="1443" height="1022" />
-            </button>
-            <figcaption>{s.caption}</figcaption>
-          </Reveal>
-        ))}
-      </div>
-      {open && (
-        <div className="lightbox" role="dialog" aria-label={open.caption} onClick={() => setOpen(null)}>
-          <img src={src(open.file)} alt={open.caption} />
-          <button type="button" className="close" autoFocus aria-label={lang === 'zh' ? '關閉' : 'Close'}>×</button>
-        </div>
-      )}
-    </Section>
+    </section>
   )
 }
 
 export default function App() {
   const [lang, setLang] = useState(() => stored('lang', navigator.language.startsWith('zh') ? 'zh' : 'en'))
   const t = content[lang] ?? content.en
-  const { active, progress } = useScroll(NAV)
-  const runs = useMemo(() => scenes(lang).cli, [lang])
+  const mine = PACKAGES.find((p) => p.id === system)
 
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en'
@@ -131,94 +97,77 @@ export default function App() {
 
   return (
     <>
-      <div className="backdrop" aria-hidden="true" />
       <header>
-        <div className="progress" style={{ transform: `scaleX(${progress})` }} />
-        <a className="brand" href="#top"><img src="./icon.svg" alt="" />EZmcp-Server</a>
-        <nav>
-          {NAV.map((id) => (
-            <a key={id} href={`#${id}`} className={id === active ? 'on' : undefined}>{t.nav[id]}</a>
-          ))}
-        </nav>
-        <div className="controls">
-          <button type="button" className="lang" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>
-            {lang === 'zh' ? 'English' : '中文'}
-          </button>
-          <a className="lang" href={REPO}>GitHub</a>
-        </div>
+        <a className="brand" href="#top"><img src="./icon.svg" alt="" width="32" height="32" />EZmcp-Server</a>
+        <nav>{NAV.map((id) => <a key={id} href={`#${id}`}>{t.nav[id]}</a>)}</nav>
+        <button type="button" className="lang" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>{lang === 'zh' ? 'English' : '中文'}</button>
+        <a className="lang" href={REPO}>GitHub</a>
       </header>
 
       <main id="top">
-        <div className="hero">
+        <section className="band hero">
+          <h1>{t.hero.title.map((part) => <span key={part}>{part}</span>)}</h1>
           <div className="pitch">
-            <span className="eyebrow">open source · Apache 2.0</span>
-            <h1>{t.hero.title}</h1>
             <p>{t.hero.tagline}</p>
-            <div className="actions">
-              <a className="button primary" href="#guide">{t.hero.primary}</a>
-              <a className="button" href={REPO}>{t.hero.secondary}</a>
+            <a className="button" href={mine ? link(mine) : '#download'}>{mine ? t.hero.get(mine.name) : t.hero.primary}</a>
+          </div>
+          <PatchBay t={t.patch} lang={lang} />
+        </section>
+
+        <section id="download" className="band white">
+          <h2>{t.download.title}</h2>
+          <ul className="packages">
+            {PACKAGES.map((p) => (
+              <li key={p.id} className={p.id === system ? 'mine' : undefined}>
+                <a href={link(p)}><strong>{p.name}</strong><span>{p.needs}</span><em>{t.download.get} · {p.size} MB</em></a>
+              </li>
+            ))}
+          </ul>
+          <div className="unsigned">
+            <p>{t.download.unsigned} <a href={`${REPO}/releases/download/v${VERSION}/SHA256SUMS.txt`}>SHA256SUMS.txt</a></p>
+            <p><b>Windows</b>{t.download.windows}</p>
+            <div><p><b>macOS</b>{t.download.mac}</p><Command text="xattr -dr com.apple.quarantine /Applications/EZmcp-Server.app" lang={lang} /></div>
+          </div>
+        </section>
+
+        <Features t={t.features} lang={lang} />
+        <ModelFit t={t.fit} />
+
+        <section id="frameworks" className="band white">
+          <h2>{t.frameworks.title}</h2>
+          <p className="intro">{t.frameworks.note}</p>
+          <ul className="frameworks">
+            {t.frameworks.items.map((f) => <li key={f.name}><strong>{f.name}</strong><span>{f.platform}</span></li>)}
+          </ul>
+        </section>
+
+        <Videos t={t.videos} lang={lang} />
+        <Guide t={t.guide} lang={lang} />
+
+        <section id="faq" className="band yellow">
+          <div className="split">
+            <div>
+              <h2>{t.faq.title}</h2>
+              {t.faq.items.map((x) => <details key={x.q}><summary>{x.q}</summary><p>{x.a}</p></details>)}
             </div>
-            <Command text={`git clone ${REPO}.git`} lang={lang} />
+            <div id="limits">
+              <h2>{t.limits.title}</h2>
+              <ul className="limits">{t.limits.items.map((x) => <li key={x}>{x}</li>)}</ul>
+            </div>
           </div>
-          <Terminal key={lang} runs={runs} />
-        </div>
-
-        <div className="marquee" aria-label={t.frameworks.title}>
-          <div>
-            {[0, 1].map((copy) => (
-              <ul key={copy} aria-hidden={copy === 1}>
-                {t.frameworks.items.map((f) => <li key={f.name}>{f.name}</li>)}
-              </ul>
-            ))}
-          </div>
-        </div>
-
-        <Section id="features" title={t.features.title}>
-          <div className="grid bento">
-            {t.features.items.map((f, i) => (
-              <Glow key={f.title} delay={(i % 3) * 80}>
-                <span className="number">{String(i + 1).padStart(2, '0')}</span>
-                <h3>{f.title}</h3>
-                <p>{f.body}</p>
-              </Glow>
-            ))}
-          </div>
-        </Section>
-
-        <Section id="frameworks" title={t.frameworks.title} intro={t.frameworks.note}>
-          <Reveal as="ul" className="frameworks">
-            {t.frameworks.items.map((f) => (
-              <li key={f.name}><strong>{f.name}</strong><span>{f.platform}</span></li>
-            ))}
-          </Reveal>
-        </Section>
-
-        <Videos data={t.videos} lang={lang} />
-        <Guide guide={t.guide} lang={lang} />
-        <Shots data={t.screenshots} lang={lang} />
-
-        <Section id="limits" title={t.limits.title}>
-          <Reveal as="ul" className="limits">{t.limits.items.map((x) => <li key={x}>{x}</li>)}</Reveal>
-        </Section>
-
-        <Section id="faq" title={t.faq.title}>
-          {t.faq.items.map((x) => (
-            <Reveal as="details" key={x.q}><summary>{x.q}</summary><p>{x.a}</p></Reveal>
-          ))}
-        </Section>
-
-        <Section id="contribute" title={t.contribute.title} intro={t.contribute.body}>
-          <ol className="steps">
-            {t.contribute.steps.map((s) => (
-              <li key={s.title}><h3>{s.title}</h3>{s.command && <Command text={s.command} lang={lang} />}</li>
-            ))}
-          </ol>
-        </Section>
+        </section>
       </main>
 
-      <footer>
-        <p><a href={`${REPO}/blob/main/LICENSE`}>{t.footer.license}</a> · <a href={REPO}>GitHub</a> · <a href={`${REPO}/issues`}>Issues</a></p>
-        <p>{t.footer.note}</p>
+      <footer className="band dark">
+        <svg className="loose" viewBox="0 0 1200 170" aria-hidden="true">
+          <path d="M-20 20C180 210 420 170 600 95S900 20 985 88" />
+          <g transform="translate(985 88) rotate(38)"><rect x="-4" y="-17" width="74" height="34" rx="6" /><rect x="70" y="-9" width="40" height="18" rx="3" /><rect x="110" y="-6" width="24" height="12" rx="6" /></g>
+        </svg>
+        <div className="split">
+          <div><h2>{t.contribute.title}</h2><p>{t.contribute.body}</p><p><a href={REPO}>GitHub</a><a href={`${REPO}/issues`}>Issues</a><a href={`${REPO}/blob/main/LICENSE`}>{t.footer.license}</a></p></div>
+          <Command text={t.contribute.commands} lang={lang} />
+        </div>
+        <small>{t.footer.note}</small>
       </footer>
     </>
   )
