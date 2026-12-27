@@ -14,6 +14,11 @@ npm run build
 2. Repository Settings > Pages > Build and deployment > Source: **GitHub Actions**.
    Then run the "Deploy website" workflow once (Actions tab) if it did not run.
 
+If the site ever shows the repository README instead, an old "pages build and deployment" run was
+started again and replaced it. Run "Deploy website" once more to bring the site back.
+
+`public/og.png` is the link preview: a 1200 x 630 screenshot of the page.
+
 ## Custom subdomain with Cloudflare
 
 1. GitHub account Settings > Pages > **Add a domain**: verify your root domain with the TXT record GitHub shows

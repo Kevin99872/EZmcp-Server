@@ -8,6 +8,9 @@
   },
   "type": "module",
   "dependencies": {
+    "@fontsource-variable/noto-sans-tc": "^6.0.0",
+    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/barlow-condensed": "^6.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
