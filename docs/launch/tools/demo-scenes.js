@@ -33,7 +33,7 @@ export const scenes = [
     text: ['要分給別人用？選人數與連線範圍', 'Sharing it? Choose how many people and who can connect'] },
   { img: 'deployed', view: [.235, .44, .765], sec: 5.5, text: ['產生設定包與啟動腳本，連線需要金鑰', 'You get a client package and a key-protected gateway'] },
 
-  { kind: 'terminal', sec: 7, chapter: ['終端機版與取得方式', 'Terminal version and how to get it'], command: 'dotnet run --project src/EZmcpServer.Cli -- models',
+  { kind: 'terminal', sec: 7, chapter: ['終端機版與取得方式', 'Terminal version and how to get it'], command: 'ezmcp models',
     text: ['習慣用終端機？主要功能也有指令列', 'Prefer the terminal? The main features work there too'],
     output: [`GPU: NVIDIA GeForce RTX 3070 (8 GB)
 可用於模型的記憶體約 7.2 GB（來源：顯示卡 VRAM）
@@ -56,7 +56,7 @@ In use: gemma2:9b (auto - from your GPU)
   ...`] },
   { kind: 'outro', sec: 7,
     title: ['開源・Apache-2.0', 'Open source · Apache-2.0'], url: 'github.com/Kevin99872/EZmcp-Server',
-    lines: [['目前只在 Windows 測試過，需從原始碼建置（.NET 10）', 'Tested on Windows only so far. Build from source with .NET 10.'],
+    lines: [['提供 Windows、macOS、Linux 安裝包；搭配模型只在 Windows 實際用過', 'Installers for Windows, macOS and Linux. Use with models tried on Windows only.'],
       ['歡迎回報 macOS、Linux、AMD 顯卡的測試結果', 'Test reports from macOS, Linux and AMD cards are welcome.']] },
 ]
 export const total = scenes.reduce((n, s) => n + s.sec, 0)

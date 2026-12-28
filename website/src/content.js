@@ -82,6 +82,7 @@ const zh = {
   videos: {
     title: '操作影片',
     items: [
+      { id: 'demo', title: '完整示範', description: '一分半看完主要功能：依顯卡挑模型、找模型、寫入 MCP 設定，到分享給其他人。字幕在畫面上，配有背景音樂。' },
       { id: 'quick', title: '桌面版快速建置', description: '查看「開始使用」清單，在「快速建置」頁把推薦的 MCP 伺服器寫入用戶端設定。' },
       { id: 'deploy', title: '簡易部署', description: '在「部署整合包」頁選擇同時使用人數與連線範圍，按「產生整合包」取得 client.zip。' },
       { id: 'cli', title: '指令列：狀態與模型', description: '用 status 查看下一步，models 看哪些模型放得下，command 顯示啟動指令。' },
@@ -247,6 +248,7 @@ const en = {
   videos: {
     title: 'Videos',
     items: [
+      { id: 'demo', title: 'Full demo', description: 'The main features in a minute and a half: pick a model for your GPU, search for models, write the MCP config, and share it with others. Captions are on screen, with background music.' },
       { id: 'quick', title: 'Quick Build in the desktop app', description: 'Check the Getting started list, then write the recommended MCP servers to your client on the Quick Build page.' },
       { id: 'deploy', title: 'Simple deployment', description: 'On the Deploy bundle page, choose how many people and who can connect, then press Build package to get client.zip.' },
       { id: 'cli', title: 'Command line: status and models', description: 'See the next step with status, which models fit with models, and the launch command with command.' },

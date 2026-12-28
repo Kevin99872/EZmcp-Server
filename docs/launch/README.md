@@ -12,7 +12,7 @@
 | GitHub 社群預覽圖（1280×640） | [social-zh.png](images/social-zh.png) | [social-en.png](images/social-en.png) |
 | 貼文配圖（1080×1080） | [square-zh.png](images/square-zh.png) | [square-en.png](images/square-en.png) |
 
-影片每支約 20 MB，改以 Release 附件提供。
+影片每支約 20 MB，改以 Release 附件提供。網站的影片區放的是壓縮版（`website/public/videos/demo-*.mp4`），重新產生影片後要一起更新。
 
 `tools/` 是產生影片與圖片的原始檔，發布時用不到。影片章節已寫在 YouTube 說明裡，`video/chapters-*.txt` 是同一份。
 

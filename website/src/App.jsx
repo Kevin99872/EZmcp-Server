@@ -55,13 +55,14 @@ function Features({ t, lang }) {
 
 function Videos({ t, lang }) {
   const [id, setId] = useState(t.items[0].id)
+  const demo = id === 'demo' // the only one with sound, and an mp4
   return (
     <section id="videos" className="band dark">
       <h2>{t.title}</h2>
       <Tabs items={t.items} value={id} onChange={setId} label={t.title} />
       <div className="player">
-        <video key={`${id}-${lang}`} controls muted playsInline preload="metadata" poster={`./videos/${id}-${lang}.jpg`}>
-          <source src={`./videos/${id}-${lang}.webm`} type="video/webm" />
+        <video key={`${id}-${lang}`} controls muted={!demo} playsInline preload="metadata" poster={`./videos/${id}-${lang}.jpg`}>
+          <source src={`./videos/${id}-${lang}.${demo ? 'mp4' : 'webm'}`} type={demo ? 'video/mp4' : 'video/webm'} />
         </video>
         <p>{t.items.find((x) => x.id === id).description}</p>
       </div>
